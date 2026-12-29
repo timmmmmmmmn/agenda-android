@@ -74,7 +74,9 @@ class Venster : ComponentActivity() {
                             Beeld.Laden -> Unit
                             Beeld.Inloggen -> Inloggen(stand)
                             Beeld.Agenda -> {
-                                Hoofdscherm(stand) { Updater.check(this@Venster, manual = true) }
+                                Hoofdscherm(stand)
+                                Dagblad(stand)
+                                Menublad(stand) { Updater.check(this@Venster, manual = true) }
                                 Instellingenlaag(stand)
                                 Afspraakpaneel(stand)
                             }

@@ -41,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -104,8 +105,8 @@ fun Knop(
         modifier
             .druk(aan, klik = klik)
             .alpha(if (aan) 1f else .45f)
-            .background(vul, RoundedCornerShape(if (klein) 11.dp else 14.dp))
-            .heightIn(min = if (klein) 36.dp else 46.dp)
+            .background(vul, CircleShape)
+            .heightIn(min = if (klein) 36.dp else 48.dp)
             .padding(horizontal = if (klein) 12.dp else 18.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
@@ -246,7 +247,7 @@ fun DatumKnop(datum: LocalDate, modifier: Modifier = Modifier, aan: Boolean = tr
 fun TijdKnop(tijd: LocalTime, modifier: Modifier = Modifier, aan: Boolean = true, vul: Color = LocalPalet.current.chip, kies: (LocalTime) -> Unit) {
     val context = LocalContext.current
     val donker = LocalPalet.current.donker
-    VeldKnop("%02d:%02d".format(tijd.hour, tijd.minute), modifier, aan, letters = Letters.groot, maat = 20, vul = vul) {
+    VeldKnop("%02d:%02d".format(tijd.hour, tijd.minute), modifier, aan, maat = 16, vul = vul) {
         TimePickerDialog(context, dialoogStijl(donker), { _, h, m -> kies(LocalTime.of(h, m)) }, tijd.hour, tijd.minute, true).show()
     }
 }
@@ -258,7 +259,7 @@ fun dialoogStijl(donker: Boolean) =
 fun Schakelaar(tekst: String, aan: Boolean, modifier: Modifier = Modifier, bruikbaar: Boolean = true, zet: (Boolean) -> Unit) {
     val p = LocalPalet.current
     val x by animateDpAsState(if (aan) 20.dp else 0.dp, spring(.75f, 700f), label = "schakelaar")
-    val baan by animateColorAsState(if (aan) p.accent else p.stil.copy(alpha = .35f), label = "baan")
+    val baan by animateColorAsState(if (aan) Color(if (p.donker) 0xFF30D158 else 0xFF34C759) else p.stil.copy(alpha = .3f), label = "baan")
     Row(
         modifier.fillMaxWidth().druk(bruikbaar, .99f) { zet(!aan) }.heightIn(min = 44.dp)
             .semantics(mergeDescendants = true) { role = Role.Switch; stateDescription = if (aan) "aan" else "uit" },
@@ -275,14 +276,14 @@ fun Schakelaar(tekst: String, aan: Boolean, modifier: Modifier = Modifier, bruik
 @Composable
 fun <T> Segmenten(opties: List<Optie<T>>, gekozen: T, modifier: Modifier = Modifier, kies: (T) -> Unit) {
     val p = LocalPalet.current
-    BoxWithConstraints(modifier.fillMaxWidth().height(44.dp).background(p.chip, RoundedCornerShape(14.dp)).padding(4.dp)) {
+    BoxWithConstraints(modifier.fillMaxWidth().height(38.dp).background(p.chip, RoundedCornerShape(11.dp)).padding(2.dp)) {
         val w = maxWidth / opties.size
         val i = opties.indexOfFirst { it.waarde == gekozen }.coerceAtLeast(0)
         val x by animateDpAsState(w * i, spring(.75f, 500f), label = "segment")
-        Box(Modifier.offset { IntOffset(x.roundToPx(), 0) }.size(w, maxHeight).background(p.inkt, RoundedCornerShape(10.dp)))
+        Box(Modifier.offset { IntOffset(x.roundToPx(), 0) }.size(w, maxHeight).shadow(if (p.donker) 0.dp else 3.dp, RoundedCornerShape(9.dp)).background(if (p.donker) Color(0xFF636366) else Color.White, RoundedCornerShape(9.dp)))
         Row(Modifier.fillMaxSize()) {
             opties.forEachIndexed { n, o ->
-                val kleur by animateColorAsState(if (n == i) p.opInkt else p.tekst2, label = "segmenttekst")
+                val kleur by animateColorAsState(if (n == i) p.tekst else p.tekst2, label = "segmenttekst")
                 Box(Modifier.weight(1f).fillMaxHeight().druk { kies(o.waarde) }.semantics { selected = n == i }, contentAlignment = Alignment.Center) {
                     Tekst(o.tekst, 14, kleur, FontWeight.SemiBold, regels = 1)
                 }
@@ -342,26 +343,42 @@ fun Sterkte(ww: String) {
 
 /** Een paneel dat van onderen inschuift; omlaag vegen, ernaast tikken of terug sluit het. */
 @Composable
-fun Paneel(open: Boolean, sluit: () -> Unit, vul: Color = LocalPalet.current.bg, scroll: Boolean = true, voet: (@Composable () -> Unit)? = null, inhoud: @Composable ColumnScope.() -> Unit) {
+fun Paneel(
+    open: Boolean,
+    sluit: () -> Unit,
+    vul: Color = LocalPalet.current.blad,
+    scroll: Boolean = true,
+    /** Kleuren die bovenin het paneel oplichten. */
+    gloed: Duo? = null,
+    /** Zonder sluier blijft het scherm erachter bruikbaar. */
+    sluier: Boolean = true,
+    kop: (@Composable () -> Unit)? = null,
+    voet: (@Composable () -> Unit)? = null,
+    inhoud: @Composable ColumnScope.() -> Unit,
+) {
     var hoogte by remember { mutableIntStateOf(0) }
     val sleep = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val zicht by animateFloatAsState(if (open) 1f else 0f, if (open) spring(.86f, 380f) else tween(200), label = "paneel")
     val focus = LocalFocusManager.current
+    val donker = LocalPalet.current.donker
     LaunchedEffect(open) { if (open) sleep.snapTo(0f) else focus.clearFocus() }
     if (!open && zicht <= 0.001f) return
     BackHandler(open) { sluit() }
     Box(Modifier.fillMaxSize()) {
-        Box(
-            Modifier.fillMaxSize().graphicsLayer { alpha = zicht.coerceIn(0f, 1f) }.background(Color.Black.copy(alpha = .5f))
+        val dim by animateFloatAsState(if (sluier) 1f else 0f, tween(200), label = "sluier")
+        if (sluier || dim > .01f) Box(
+            Modifier.fillMaxSize().graphicsLayer { alpha = zicht.coerceIn(0f, 1f) * dim }.background(Color.Black.copy(alpha = .5f))
                 .clickable(remember { MutableInteractionSource() }, null, enabled = open, onClickLabel = "Sluiten") { sluit() }
         )
         Column(
             Modifier.align(Alignment.BottomCenter).statusBarsPadding().padding(top = 8.dp).widthIn(max = 640.dp).fillMaxWidth()
                 .onSizeChanged { hoogte = it.height }
                 .graphicsLayer { translationY = (1f - zicht) * (if (hoogte == 0) 4000f else hoogte.toFloat()) + sleep.value }
+                .then(if (sluier) Modifier else Modifier.shadow(24.dp, RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)))
                 .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
                 .background(vul)
+                .then(if (gloed != null) Modifier.hemel(gloed.a, gloed.b, 300.dp, donker) else Modifier)
                 .clickable(remember { MutableInteractionSource() }, null) { focus.clearFocus() }
                 .imePadding()
         ) {
@@ -370,13 +387,15 @@ fun Paneel(open: Boolean, sluit: () -> Unit, vul: Color = LocalPalet.current.bg,
                     rememberDraggableState { d -> scope.launch { sleep.snapTo((sleep.value + d).coerceAtLeast(0f)) } },
                     Orientation.Vertical,
                     onDragStopped = { v -> if (sleep.value > hoogte * .28f || v > 1400f) sluit() else sleep.animateTo(0f, spring(.8f, 500f)) },
-                ).padding(top = 10.dp, bottom = 12.dp),
-                contentAlignment = Alignment.Center,
-            ) { Box(Modifier.size(38.dp, 5.dp).background(LocalPalet.current.stil.copy(alpha = .35f), CircleShape)) }
+                ),
+            ) {
+                Box(Modifier.align(Alignment.TopCenter).padding(top = 8.dp).size(38.dp, 5.dp).background(LocalPalet.current.stil.copy(alpha = .45f), CircleShape))
+                Box(Modifier.padding(start = 14.dp, end = 14.dp, top = if (kop == null) 24.dp else 20.dp, bottom = if (kop == null) 0.dp else 8.dp)) { kop?.invoke() }
+            }
             Column(
                 Modifier.weight(1f, false).then(if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier)
-                    .padding(start = 20.dp, end = 20.dp, bottom = 18.dp).then(if (voet == null) Modifier.navigationBarsPadding() else Modifier),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                    .padding(start = 16.dp, end = 16.dp, bottom = 18.dp).then(if (voet == null) Modifier.navigationBarsPadding() else Modifier),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
                 content = inhoud,
             )
             // De knoppen blijven altijd in beeld, ook met het toetsenbord open.

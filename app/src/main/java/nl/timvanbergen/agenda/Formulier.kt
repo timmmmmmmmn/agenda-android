@@ -19,6 +19,12 @@ class Formulier(private val stand: Agendastand) {
     var bezig by mutableStateOf(false)
     var fout by mutableStateOf<String?>(null)
     var geraakt = false
+    /** Eerst laten zien; pas na het potlood wijzigen. */
+    var kijken by mutableStateOf(false)
+    /** Bij een nieuwe afspraak: null is het kleine blaadje, anders alle velden (met de naam van het veld dat je aantikte). */
+    var meer by mutableStateOf<String?>(null)
+    /** Meteen het toetsenbord erbij. */
+    var typen = false
 
     var titel by mutableStateOf("")
     var heleDag by mutableStateOf(false)
@@ -28,6 +34,9 @@ class Formulier(private val stand: Agendastand) {
     /** none, daily, weekly, monthly, yearly, workdays, rule, of custom (te ingewikkeld: blijft zoals het is). */
     var herhaal by mutableStateOf("none")
     var regel by mutableStateOf(Regel())
+    /** Hoort bij een reeks, ook als de details daarvan nog onderweg zijn. */
+    var herhaalt by mutableStateOf(false)
+        private set
     var locatie by mutableStateOf("")
     var melding by mutableStateOf<Int?>(15)
     var notities by mutableStateOf("")
@@ -35,7 +44,8 @@ class Formulier(private val stand: Agendastand) {
     /** "this" of "all" bij een herhaling die je mag wijzigen, anders null. */
     var bereik by mutableStateOf<String?>(null)
         private set
-    private var details: JSONObject? = null
+    var details by mutableStateOf<JSONObject?>(null)
+        private set
     private var occ: Long? = null
 
     fun leeg(op: LocalDateTime, hele: Boolean, kal: String) {
@@ -50,7 +60,7 @@ class Formulier(private val stand: Agendastand) {
         alleenLezen = !a.schrijven
         titel = a.titel; locatie = a.locatie; notities = a.notities; kalender = a.kalender
         melding = null
-        herhaal = if (a.herhaalt) "weekly" else "none"
+        herhaalt = a.herhaalt
         tijden(a.heleDag, a.begin, a.eind)
     }
 
@@ -80,6 +90,7 @@ class Formulier(private val stand: Agendastand) {
         occ = voorkomen?.optLong("key")
         zetHerhaling(o.tekst("repeat").ifEmpty { "none" }, o.optJSONObject("rule"))
         if (wasGeraakt) { if (melding == null && !o.isNull("alarm")) melding = o.optInt("alarm") } else vul(voorkomen ?: o)
+        herhaalt = herhaal != "none"
         bereik = if (voorkomen != null && !alleenLezen) "this" else null
         klaar = true
     }
@@ -113,6 +124,28 @@ class Formulier(private val stand: Agendastand) {
         if (Regel.maandOpties(b.toLocalDate()).none { it.first == regel.maandelijks }) regel = regel.copy(maandelijks = "day")
     }
 
+    /** Zoals de server hem wil hebben. */
+    fun body(nieuw: Boolean = false): JSONObject {
+        val van = begin.toLocalDate()
+        fun t(d: LocalDateTime) = "${d.toLocalDate()}T${d.hm2()}"
+        val body = json(
+            "title" to titel.trim(), "location" to locatie.trim(), "notes" to notities.trim(), "allDay" to heleDag,
+            "start" to if (heleDag) van.toString() else t(begin),
+            "end" to if (heleDag) eind.toLocalDate().plusDays(1).toString() else t(eind),
+            "tz" to ZoneId.systemDefault().id, "alarm" to (melding ?: "none"),
+        )
+        if (bereik == "this" && !nieuw) body.put("scope", "this").put("occurrence", occ)
+        else {
+            body.put("calendar_id", kalender)
+            when (herhaal) {
+                "rule" -> body.put("repeat", "rule").put("rule", regel.naarJson(van))
+                "workdays" -> body.put("repeat", "rule").put("rule", Regel(dagen = WERKDAGEN).naarJson(van))
+                else -> body.put("repeat", herhaal)
+            }
+        }
+        return body
+    }
+
     fun opslaan() {
         if (bezig || !klaar || alleenLezen) return
         val van = begin.toLocalDate()
@@ -124,28 +157,14 @@ class Formulier(private val stand: Agendastand) {
             else -> null
         }
         if (fout != null) return
-        fun t(d: LocalDateTime) = "${d.toLocalDate()}T${d.hm2()}"
-        val body = json(
-            "title" to titel.trim(), "location" to locatie.trim(), "notes" to notities.trim(), "allDay" to heleDag,
-            "start" to if (heleDag) van.toString() else t(begin),
-            "end" to if (heleDag) eind.toLocalDate().plusDays(1).toString() else t(eind),
-            "tz" to ZoneId.systemDefault().id, "alarm" to (melding ?: "none"),
-        )
-        if (bereik == "this") body.put("scope", "this").put("occurrence", occ)
-        else {
-            body.put("calendar_id", kalender)
-            when (herhaal) {
-                "rule" -> body.put("repeat", "rule").put("rule", regel.naarJson(van))
-                "workdays" -> body.put("repeat", "rule").put("rule", Regel(dagen = WERKDAGEN).naarJson(van))
-                else -> body.put("repeat", herhaal)
-            }
-        }
+        val body = body()
         bezig = true
         val nummer = id
         stand.doe {
             try {
                 if (nummer == null) Server.vraag("events", "POST", body) else Server.vraag("events/$nummer", "PATCH", body)
                 if (stand.formulier === this) stand.formulier = null
+                if (nummer == null) stand.onthoudKalender(kalender)
                 stand.meldingen.toon(if (nummer == null) "Afspraak toegevoegd" else "Afspraak bijgewerkt")
                 stand.agendaVeranderd()
             } catch (e: ServerFout) {
@@ -158,12 +177,30 @@ class Formulier(private val stand: Agendastand) {
         }
     }
 
-    fun verwijder() {
+    fun verwijder(heleReeks: Boolean) {
         val nummer = id ?: return
         stand.formulier = null
-        stand.verwijder(nummer, if (bereik == "this") occ else null)
+        stand.verwijder(nummer, if (heleReeks) null else occ, herhaalt)
     }
 
-    fun zetTijd(eindeOok: Boolean, t: LocalTime) { if (eindeOok) { geraakt = true; eind = eind.with(t) } else zetBegin(begin.with(t)) }
-    fun zetDatum(eindeOok: Boolean, d: LocalDate) { if (eindeOok) { geraakt = true; eind = d.atTime(eind.toLocalTime()) } else zetBegin(d.atTime(begin.toLocalTime())) }
+    fun alsAfspraak() = Afspraak(
+        id ?: 0, occ ?: 0, kalender, !alleenLezen, titel, locatie, notities, heleDag,
+        if (heleDag) begin.toLocalDate().atStartOfDay() else begin, if (heleDag) eind.toLocalDate().plusDays(1).atStartOfDay() else eind, herhaalt,
+    )
+
+    fun zetDuur(minuten: Long) { geraakt = true; eind = begin.plusMinutes(minuten) }
+
+    fun vult(v: Vondst) {
+        titel = v.titel
+        val dag = v.dag ?: begin.toLocalDate()
+        if (v.van != null) {
+            heleDag = false
+            begin = dag.atTime(v.van)
+            eind = if (v.tot != null) dag.atTime(v.tot).let { if (it <= begin) it.plusDays(1) else it } else begin.plusHours(1)
+        } else zetDatum(false, dag)
+        geraakt = true
+    }
+
+    fun zetTijd(eindeOok: Boolean, t: LocalTime) { if (eindeOok) { geraakt = true; eind = eind.with(t).let { e -> if (e <= begin && e.toLocalDate() == begin.toLocalDate()) e.plusDays(1) else if (e.toLocalDate() == begin.toLocalDate().plusDays(1) && e.minusDays(1) > begin && t > begin.toLocalTime()) e.minusDays(1) else e } } else zetBegin(begin.with(t)) }
+    fun zetDatum(eindeOok: Boolean, d: LocalDate) { if (eindeOok) { geraakt = true; eind = maxOf(d.atTime(eind.toLocalTime()), begin) } else zetBegin(d.atTime(begin.toLocalTime())) }
 }

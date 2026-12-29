@@ -4,6 +4,16 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -41,302 +51,258 @@ import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
 @Composable
-fun Hoofdscherm(stand: Agendastand, bijwerken: () -> Unit) {
-    val menu = LocalMenu.current
-    val context = LocalContext.current
+fun Hoofdscherm(stand: Agendastand) {
+    val p = LocalPalet.current
     val planning = rememberLazyListState()
-    val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
-    BackHandler(stand.weergave != Weergave.Planning && !stand.breed) { stand.toon(Weergave.Planning) }
+    BackHandler(stand.weergave != Weergave.Planning && (!stand.breed || stand.terug != null)) { stand.gaTerug() }
     BackHandler(stand.zoeken) { stand.zoeken = false }
+    var kiezer by remember { mutableStateOf(false) }
+    BackHandler(kiezer) { kiezer = false }
+    LaunchedEffect(stand.weergave, stand.zoeken) { kiezer = false }
 
-    fun open(url: String) = runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+    // De lucht bovenin heeft de kleuren van de maand waar je naar kijkt.
+    val s = seizoen(stand.dag)
+    val a by animateColorAsState(s.a, tween(700), label = "hemel a")
+    val b by animateColorAsState(s.b, tween(700), label = "hemel b")
 
-    fun naarVandaag() {
-        scope.launch {
-            val i = planrijen(stand.zichtbaar(stand.planning), stand.planningVan, maxOf(stand.planningTot, stand.planningVan.plusDays(1)), stand.vandaag)
-                .indexOfFirst { it is PlanRij.Dag && it.dag == stand.vandaag }
-            planning.animateScrollToItem(if (stand.planningVan == stand.vandaag) 0 else (i + 1).coerceAtLeast(0))
-        }
-    }
-
-    BoxWithConstraints(Modifier.fillMaxSize().background(LocalPalet.current.bg)) {
-        val lijstbreedte = (maxWidth * .38f).coerceIn(300.dp, 440.dp)
+    BoxWithConstraints(Modifier.fillMaxSize().background(p.bg).hemel(a, b, 230.dp, p.donker)) {
+        val lijstbreedte = (maxWidth * .4f).coerceIn(320.dp, 460.dp)
         val breed = maxWidth >= 760.dp
         val laag = maxHeight < 480.dp
         LaunchedEffect(breed) { stand.zetBreed(breed) }
-        Row(Modifier.fillMaxSize()) {
-        if (breed) {
-            Column(Modifier.width(lijstbreedte).fillMaxHeight().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Start + WindowInsetsSides.Top))) {
-                Kop(stand, Weergave.Planning, ::naarVandaag)
-                Planning(stand, planning)
-            }
-            Box(Modifier.width(1.dp).fillMaxHeight().background(LocalPalet.current.lijn))
-        }
-        AnimatedContent(
-            if (stand.zoeken) null else stand.weergave,
-            Modifier.weight(1f).fillMaxHeight(),
-            transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(160)) },
-            label = "scherm",
-        ) { w ->
-            Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only((if (breed) WindowInsetsSides.End else WindowInsetsSides.Horizontal) + WindowInsetsSides.Top))) {
-                if (w == null) Zoeken(stand)
-                else {
-                    Kop(stand, w) {
-                        if (w != Weergave.Planning) stand.naarDag(LocalDate.now(), w) else naarVandaag()
-                    }
-                    if (w == Weergave.Planning) Planning(stand, planning) else key(w) { Kalenderblad(stand, w, strook = !(breed && laag)) }
-                }
-            }
-        }
-        }
-        val kal = stand.kalenderWeergave
-        Balk(
-            listOf(
-                Tab("list", "Planning", Iconen.list),
-                Tab("agenda", kal.titel, when (kal) { Weergave.Week -> Iconen.week; Weergave.Maand -> Iconen.month; else -> Iconen.day }),
-                Tab("search", "Zoeken", Iconen.search),
-                Tab("more", "Meer", Iconen.more),
-            ),
-            if (stand.zoeken) "search" else if (stand.weergave == Weergave.Planning) "list" else "agenda",
-            "Nieuwe afspraak",
-            { id, plek ->
-                focus.clearFocus()
-                when (id) {
-                    "list" -> {
-                        // Nog een tik op Planning (of als die er altijd al naast staat) gaat terug naar vandaag.
-                        if (breed || (!stand.zoeken && stand.weergave == Weergave.Planning)) naarVandaag()
-                        stand.zoeken = false
-                        stand.toon(Weergave.Planning)
-                    }
-                    "search" -> stand.zoeken = !stand.zoeken
-                    "agenda" -> menu.open(plek) {
-                        listOf(Weergave.Dag to "day", Weergave.Week to "week", Weergave.Maand to "month").map { (w, icoon) ->
-                            Rij(w.id, w.titel, icoon = icoon, vink = !stand.zoeken && stand.weergave == w) { stand.zoeken = false; stand.toon(w) }
+        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))) {
+            AnimatedContent(stand.zoeken, Modifier.fillMaxSize(), transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) }, label = "zoeken") { zoeken ->
+                if (zoeken) Zoeken(stand)
+                else Column(Modifier.fillMaxSize()) {
+                    Kop(stand, kiezer) { kiezer = !kiezer }
+                    Springblad(stand, kiezer) { kiezer = false }
+                    Row(Modifier.fillMaxSize()) {
+                        if (breed) Box(Modifier.width(lijstbreedte).fillMaxHeight()) { Planning(stand, planning) }
+                        AnimatedContent(
+                            stand.weergave, Modifier.weight(1f).fillMaxHeight(),
+                            transitionSpec = {
+                                // Dieper inzoomen (maand → week → dag) groeit, terug krimpt.
+                                val in_ = targetState.ordinal < initialState.ordinal && targetState != Weergave.Planning
+                                (fadeIn(tween(200)) + scaleIn(tween(260), if (in_) .94f else 1.04f)) togetherWith fadeOut(tween(110))
+                            }, label = "scherm",
+                        ) { w ->
+                            if (w == Weergave.Planning) { if (!breed) Planning(stand, planning) }
+                            else Kalenderblad(stand, w, strook = !kiezer && !(breed && laag))
                         }
                     }
-                    "more" -> menu.open(plek) { meer(stand, context, ::open, bijwerken) }
                 }
+            }
+        }
+        if (!stand.zoeken) Balk(
+            listOfNotNull(
+                if (breed) null else Tab("list", "Planning", Iconen.list),
+                Tab("day", "Dag", Iconen.day), Tab("week", "Week", Iconen.week), Tab("month", "Maand", Iconen.month),
+            ),
+            stand.weergave.id, "Nieuwe afspraak",
+            { id, _ ->
+                focus.clearFocus()
+                val w = Weergave.entries.first { it.id == id }
+                // Nog een tik op dezelfde tab gaat terug naar vandaag.
+                if (w == stand.weergave) stand.ganaar(LocalDate.now()) else stand.toon(w)
             },
-            { focus.clearFocus(); stand.zoeken = false; stand.nieuw() },
+            { focus.clearFocus(); stand.nieuw() },
             Modifier.align(Alignment.BottomCenter),
         )
     }
 }
 
-private fun meer(stand: Agendastand, context: android.content.Context, open: (String) -> Unit, bijwerken: () -> Unit): List<Rij> = buildList {
-    val ik = stand.ik
-    if (ik != null) add(kopRij("${ik.naam} · @${ik.gebruiker}"))
-    if (stand.kalenders.isNotEmpty()) add(kopRij("Agenda's"))
-    stand.kalenders.forEach { k -> add(Rij("cal-${k.id}", k.naam, kleur = k.kleur, vink = k.id !in stand.verborgen, blijf = true) { stand.wisselKalender(k.id) }) }
-    add(streepRij())
-    add(kopRij("Weergave"))
-    listOf("systeem" to "Systeem", "licht" to "Licht", "donker" to "Donker").forEach { (t, n) -> add(Rij("thema-$t", n, vink = stand.thema == t, blijf = true) { stand.zetThema(t) }) }
-    add(streepRij())
-    add(Rij("instellingen", "Instellingen en apparaten") { stand.naarBeheer = false; stand.instellingen = true })
-    if (ik?.beheerder == true) add(Rij("beheer", "Gebruikers beheren" + if (stand.wachtenden > 0) " (${stand.wachtenden})" else "") { stand.naarBeheer = true; stand.instellingen = true })
-    add(Rij("bron-web", "Broncode website") { open("https://github.com/timmmmmmmmn/agenda") })
-    add(Rij("bron-app", "Broncode Android-app") { open("https://github.com/timmmmmmmmn/agenda-android") })
-    add(Rij("bijwerken", "App bijwerken", sub = "Versie ${Updater.currentName(context)}", doe = bijwerken))
-    add(streepRij())
-    add(Rij("uit", "Uitloggen", gevaar = true) { stand.logUit() })
+@Composable
+private fun Kop(stand: Agendastand, open: Boolean, klik: () -> Unit) {
+    val p = LocalPalet.current
+    val d = stand.dag
+    val draai by animateFloatAsState(if (open) 180f else 0f, spring(.7f, 420f), label = "pijl")
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 6.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.weight(1f).druk(schaal = .98f, label = "Naar een datum", klik = klik)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                AnimatedContent(d.withDayOfMonth(1), Modifier.weight(1f, false), transitionSpec = {
+                    val op = if (targetState > initialState) 1 else -1
+                    (slideInVertically(tween(240)) { it / 2 * op } + fadeIn(tween(240))) togetherWith (slideOutVertically(tween(180)) { -it / 2 * op } + fadeOut(tween(140)))
+                }, label = "maand") { m ->
+                    Tekst(m.maand.hoofd() + if (m.year != stand.vandaag.year) " ${m.year}" else "", 30, dikte = FontWeight.Bold, letters = Letters.groot, regels = 1, regel = 1.1f)
+                }
+                Icoon(Iconen.down, 20.dp, p.stil, 2.4f, Modifier.padding(top = 3.dp).graphicsLayer { rotationZ = draai })
+            }
+            val weg = stand.verbinding == Verbinding.Weg
+            Tekst(if (weg) "Geen verbinding" else "Week ${d.weekNr}", 14, if (weg) p.gevaar else p.stil, FontWeight.Medium, regels = 1)
+        }
+        // Het blaadje met de datum van vandaag, net als het app-icoon.
+        Box(Modifier.druk(schaal = .88f, label = "Naar vandaag") { stand.ganaar(LocalDate.now()) }.size(44.dp).background(p.vlak, CircleShape), contentAlignment = Alignment.Center) {
+            Icoon(Iconen.today, 25.dp, p.tekst, 2f)
+            Tekst("${stand.vandaag.dayOfMonth}", 11, p.tekst, FontWeight.Bold, Modifier.padding(top = 1.dp), Letters.groot, vast = true)
+        }
+        RondeKnop(Iconen.search, "Zoeken", maat = 44.dp, vul = p.vlak) { stand.zoeken = true }
+        Box(Modifier.druk(schaal = .88f, label = "Agenda's en account") { stand.menublad = true }) {
+            Naamrondje(stand.ik?.naam.orEmpty(), 44)
+            if (stand.wachtenden > 0) Box(Modifier.align(Alignment.TopEnd).size(13.dp).background(p.bg, CircleShape).padding(2.dp).background(p.gevaar, CircleShape))
+        }
+    }
 }
 
 @Composable
-private fun Kop(stand: Agendastand, w: Weergave, naarVandaag: () -> Unit) {
+private fun Naamrondje(naam: String, maat: Int) {
     val p = LocalPalet.current
-    val d = stand.dag
-    val (titel, onder) = when (w) {
-        Weergave.Planning -> "Planning" to stand.vandaag.let { "Vandaag · ${it.dag} ${it.dayOfMonth} ${it.maand}" }
-        Weergave.Dag -> "${d.dag} ${d.dayOfMonth} ${d.mnd}".hoofd() to "${d.year} · week ${d.weekNr}"
-        Weergave.Week -> {
-            val a = d.weekBegin
-            val b = a.plusDays(6)
-            (if (a.month == b.month) "${a.dayOfMonth} – ${b.dayOfMonth} ${b.mnd} ${b.year}" else "${a.dayOfMonth} ${a.mnd} – ${b.dayOfMonth} ${b.mnd}") to "Week ${a.weekNr}"
-        }
-        Weergave.Maand -> d.maand.hoofd() to "${d.year}"
+    Box(Modifier.size(maat.dp).background(vol(Duo(Color(0xFF0A84FF), Color(0xFF9B5CFF)), p.donker), CircleShape), contentAlignment = Alignment.Center) {
+        Tekst(naam.trim().take(1).uppercase(), maat * 2 / 5, Color.White, FontWeight.Bold, letters = Letters.groot, vast = true)
     }
-    Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 14.dp, top = 8.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Tekst(titel, 32, dikte = FontWeight.Bold, letters = Letters.groot, regels = 1, regel = 1.05f)
-            Tekst((if (stand.verbinding == Verbinding.Weg) "Niet verbonden" else onder).uppercase(), 12, if (stand.verbinding == Verbinding.Weg) p.gevaar else p.stil, FontWeight.SemiBold, spatie = .06.em, regels = 1)
+}
+
+/** Klapt open onder de maandnaam: een dag aanwijzen, of in de maandweergave een maand. */
+@Composable
+private fun Springblad(stand: Agendastand, open: Boolean, dicht: () -> Unit) {
+    AnimatedVisibility(open, enter = expandVertically(spring(.86f, 420f)) + fadeIn(tween(160)), exit = shrinkVertically(tween(200)) + fadeOut(tween(120))) {
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+            val m = Modifier.widthIn(max = 460.dp).fillMaxWidth().padding(horizontal = 10.dp).padding(bottom = 8.dp)
+            if (stand.weergave == Weergave.Maand) Jaarkiezer(stand.dag, stand.vandaag, m) { stand.ganaar(if (it.withDayOfMonth(1) == stand.vandaag.withDayOfMonth(1)) stand.vandaag else it); dicht() }
+            else {
+                var maand by remember { mutableStateOf(stand.dag) }
+                LaunchedEffect(maand, stand.versie) { stand.haalStil(Weergave.Maand, maand) }
+                Maandkiezer(stand.dag, stand.vandaag, m, stippen = { d ->
+                    stand.zichtbaar(stand.afspraken(Weergave.Maand, d)).filter { it.op(d) }.mapNotNull { stand.kalender(it.kalender)?.kleur }.distinct().take(3)
+                }, opMaand = { maand = it }) { stand.ganaar(it) }
+            }
         }
-        Row(Modifier.height(40.dp).background(p.chip, CircleShape), verticalAlignment = Alignment.CenterVertically) {
-            fun stap(n: Long) = stand.blader(when (w) { Weergave.Dag -> d.plusDays(n); Weergave.Week -> d.plusWeeks(n); else -> d.withDayOfMonth(1).plusMonths(n) })
-            if (w != Weergave.Planning) RondeKnop(Iconen.left, "Vorige", vul = Color.Transparent) { stap(-1) }
-            Box(Modifier.druk(schaal = .94f, klik = naarVandaag).fillMaxHeight().padding(horizontal = if (w == Weergave.Planning) 16.dp else 4.dp), contentAlignment = Alignment.Center) { Tekst("Vandaag", 14, dikte = FontWeight.SemiBold) }
-            if (w != Weergave.Planning) RondeKnop(Iconen.right, "Volgende", vul = Color.Transparent) { stap(1) }
+    }
+}
+
+// ---------- Eén dag uit de maand ----------
+
+@Composable
+fun Dagblad(stand: Agendastand) {
+    var laatste by remember { mutableStateOf<LocalDate?>(null) }
+    val nu = stand.dagblad
+    LaunchedEffect(nu) { if (nu != null) laatste = nu }
+    val d = nu ?: laatste
+    val p = LocalPalet.current
+    val klok = rememberKlok()
+    Paneel(nu != null, { stand.dagblad = null }, gloed = d?.let { seizoen(it) }, kop = {
+        if (d != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.weight(1f).padding(start = 6.dp).druk(schaal = .98f, label = "Dag openen") { stand.dagblad = null; stand.naarDag(d) }) {
+                Tekst(when (ChronoUnit.DAYS.between(stand.vandaag, d)) { 0L -> "Vandaag"; 1L -> "Morgen"; -1L -> "Gisteren"; else -> d.dag.hoofd() }, 26, dikte = FontWeight.Bold, letters = Letters.groot, regel = 1.15f)
+                Tekst("${d.dayOfMonth} ${d.maand}" + if (d.year != stand.vandaag.year) " ${d.year}" else "", 15, p.stil, FontWeight.Medium)
+            }
+            Knop("Open dag", klein = true) { stand.dagblad = null; stand.naarDag(d) }
+            RondeKnop(Iconen.plus, "Nieuwe afspraak op deze dag") { stand.dagblad = null; stand.nieuw(d.atTime(if (d == stand.vandaag) minOf(23, klok.hour + 1) else 9, 0)) }
         }
+    }) {
+        if (d == null) return@Paneel
+        val lijst = stand.zichtbaar(stand.afspraken(Weergave.Maand, stand.dag)).filter { it.op(d) }.sortedWith(compareBy({ !it.heleDag }, { it.begin }))
+        if (lijst.isEmpty()) Tekst("Niets op deze dag", 16, p.stil, modifier = Modifier.padding(6.dp, 14.dp, 6.dp, 24.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { lijst.forEach { a -> key(a.occ) { AfspraakKaart(stand, a, d, klok) } } }
+    }
+}
+
+// ---------- Agenda's, thema en account ----------
+
+@Composable
+fun Menublad(stand: Agendastand, bijwerken: () -> Unit) {
+    val p = LocalPalet.current
+    val context = LocalContext.current
+    fun open(url: String) = runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+    fun dicht(doe: () -> Unit) { stand.menublad = false; doe() }
+    Paneel(stand.menublad, { stand.menublad = false }, gloed = Duo(Color(0xFF0A84FF), Color(0xFF9B5CFF))) {
+        val ik = stand.ik ?: return@Paneel
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 6.dp)) {
+            Naamrondje(ik.naam, 52)
+            Column(Modifier.weight(1f)) { Tekst(ik.naam, 22, dikte = FontWeight.Bold, letters = Letters.groot, regels = 1, regel = 1.2f); Tekst("@${ik.gebruiker}", 15, p.stil, regels = 1) }
+        }
+        Groep(stand.kalenders.map { k ->
+            {
+                val aan = k.id !in stand.verborgen
+                Row(
+                    Modifier.fillMaxWidth().druk(schaal = .985f) { stand.wisselKalender(k.id) }.then(if (aan) Modifier.randkleur(duo(k.kleur), p.donker, .8f) else Modifier).heightIn(min = 52.dp).padding(16.dp, 8.dp)
+                        .semantics(mergeDescendants = true) { selected = aan },
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    Box(Modifier.size(24.dp).then(if (aan) Modifier.background(k.kleur, CircleShape) else Modifier.border(2.dp, k.kleur, CircleShape)), contentAlignment = Alignment.Center) { if (aan) Icoon(Iconen.check, 15.dp, Color.White, 3f) }
+                    Column(Modifier.weight(1f)) {
+                        Tekst(k.naam, 17, if (aan) p.tekst else p.stil, FontWeight.Medium, regels = 1)
+                        if (!k.eigen) Tekst("van ${k.eigenaar}", 13, p.stil, regels = 1)
+                    }
+                }
+            }
+        })
+        Segmenten(listOf(Optie("systeem", "Systeem"), Optie("licht", "Licht"), Optie("donker", "Donker")), stand.thema) { stand.zetThema(it) }
+        Groep(listOfNotNull(
+            { Regel(Iconen.gear, "Instellingen en apparaten") { dicht { stand.naarBeheer = false; stand.instellingen = true } } },
+            if (ik.beheerder) ({ Regel(Iconen.user, "Gebruikers beheren", if (stand.wachtenden > 0) "${stand.wachtenden} wacht" else null) { dicht { stand.naarBeheer = true; stand.instellingen = true } } }) else null,
+            { Regel(Iconen.download, "App bijwerken", Updater.currentName(context)) { dicht(bijwerken) } },
+            { Regel(Iconen.code, "Broncode website") { open("https://github.com/timmmmmmmmn/agenda") } },
+            { Regel(Iconen.code, "Broncode Android-app") { open("https://github.com/timmmmmmmmn/agenda-android") } },
+            { Regel(Iconen.out, "Uitloggen", kleur = p.gevaar) { dicht { stand.logUit() } } },
+        ))
+    }
+}
+
+/** Regels bij elkaar in één vlak, met een dun lijntje ertussen. */
+@Composable
+fun Groep(regels: List<@Composable () -> Unit>, modifier: Modifier = Modifier, inspring: Int = 54) {
+    val p = LocalPalet.current
+    if (regels.isEmpty()) return
+    Kaart(modifier.fillMaxWidth()) {
+        Column {
+            regels.forEachIndexed { i, r ->
+                if (i > 0) Box(Modifier.padding(start = inspring.dp).fillMaxWidth().height(1.dp).background(p.lijn))
+                r()
+            }
+        }
+    }
+}
+
+@Composable
+fun Regel(icoon: String, tekst: String, waarde: String? = null, kleur: Color = LocalPalet.current.tekst, modifier: Modifier = Modifier, klik: (() -> Unit)? = null) {
+    val p = LocalPalet.current
+    Row(
+        modifier.fillMaxWidth().then(if (klik != null) Modifier.druk(schaal = .985f, klik = klik) else Modifier).heightIn(min = 52.dp).padding(16.dp, 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Icoon(icoon, 22.dp, if (kleur == p.tekst) p.stil else kleur, 2f)
+        Tekst(tekst, 17, kleur, modifier = Modifier.weight(1f))
+        if (waarde != null) Tekst(waarde, 16, p.stil, regels = 1)
     }
 }
 
 // ---------- Zoeken ----------
 
-private class Treffer(o: JSONObject) {
-    val id = o.getLong("id")
-    val key = o.optLong("key")
-    val kalender = o.tekst("calendar_id")
-    val titel = o.tekst("title").ifEmpty { "(geen titel)" }
-    private val hele = o.optBoolean("allDay")
-    val begin = Afspraak.moment(o.getString("start"), hele)
-    val wanneer = begin.toLocalDate().let { d ->
-        "${d.dg} ${d.dayOfMonth} ${d.mnd}" + (if (d.year != LocalDate.now().year) " ${d.year}" else "") + (if (hele) "" else ", ${begin.hm()}") +
-            (if (o.optBoolean("recurring")) " · herhaalt" else "") + o.tekst("location").let { if (it.isEmpty()) "" else " · $it" }
-    }
-}
-
 @Composable
 private fun Zoeken(stand: Agendastand) {
     val p = LocalPalet.current
     var q by remember { mutableStateOf("") }
-    var uit by remember { mutableStateOf<List<Treffer>?>(null) }
+    var uit by remember { mutableStateOf<List<Afspraak>?>(null) }
     var fout by remember { mutableStateOf<String?>(null) }
     val focus = remember { FocusRequester() }
     val fm = LocalFocusManager.current
+    val klok = rememberKlok()
     LaunchedEffect(Unit) { focus.requestFocus() }
-    LaunchedEffect(q) {
+    LaunchedEffect(q, stand.versie) {
         val z = q.trim()
         if (z.length < 2) { uit = null; fout = null; return@LaunchedEffect }
-        delay(250)
-        try { uit = Server.rij("search?q=${Server.codeer(z)}").map { Treffer(it) }; fout = null } catch (e: Exception) { if (e is CancellationException) throw e; fout = e.uitleg() }
+        delay(200)
+        try { uit = Server.rij("search?q=${Server.codeer(z)}").map { Afspraak.van(it) }; fout = null } catch (e: Exception) { if (e is CancellationException) throw e; fout = e.uitleg() }
     }
-    Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp)) {
-        Tekst("Zoeken", 32, dikte = FontWeight.Bold, letters = Letters.groot, modifier = Modifier.padding(start = 2.dp, bottom = 10.dp), regel = 1.05f)
-        Veld(q, { q = it }, Modifier.focusRequester(focus), "Zoek op titel, plek of notitie", actie = ImeAction.Search, opActie = { fm.clearFocus() })
-        LazyColumn(Modifier.fillMaxSize().imePadding(), contentPadding = PaddingValues(top = 10.dp, bottom = balkRuimte())) {
-            if (fout != null) item { Tekst(fout!!, 14, p.gevaar, modifier = Modifier.padding(4.dp, 14.dp)) }
-            else if (uit?.isEmpty() == true) item { Tekst("Niets gevonden", 15, p.stil, modifier = Modifier.padding(4.dp, 14.dp)) }
-            items(uit ?: emptyList(), { "${it.id}|${it.key}" }) { t ->
-                Row(
-                    Modifier.fillMaxWidth().druk(schaal = .985f) {
-                        fm.clearFocus()
-                        stand.zoeken = false
-                        stand.naarDag(t.begin.toLocalDate(), stand.kalenderWeergave)
-                        stand.openen(t.id, t.key)
-                    }.padding(4.dp, 11.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(Modifier.size(10.dp).background(stand.kalender(t.kalender)?.kleur ?: p.stil, CircleShape))
-                    Column { Tekst(t.titel, 16, dikte = FontWeight.SemiBold, regels = 2); Tekst(t.wanneer, 13, p.stil, regels = 1) }
+    Column(Modifier.fillMaxSize().padding(horizontal = 14.dp).padding(top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            RondeKnop(Iconen.left, "Terug", maat = 48.dp, vul = p.vlak) { fm.clearFocus(); stand.zoeken = false }
+            Veld(q, { q = it }, Modifier.weight(1f).focusRequester(focus), "Zoek in je agenda", actie = ImeAction.Search, opActie = { fm.clearFocus() }, vul = p.vlak)
+        }
+        val lijst = uit ?: emptyList()
+        val (straks, eerder) = lijst.partition { it.eind > klok }
+        LazyColumn(Modifier.widthIn(max = 700.dp).fillMaxSize().imePadding(), contentPadding = PaddingValues(top = 12.dp, bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (fout != null) item { Tekst(fout!!, 15, p.gevaar, modifier = Modifier.padding(6.dp, 14.dp)) }
+            else if (uit?.isEmpty() == true) item { Tekst("Niets gevonden voor “${q.trim()}”", 16, p.stil, modifier = Modifier.padding(6.dp, 14.dp)) }
+            for ((kop, deel) in listOf("Komt nog" to straks, "Eerder" to eerder)) {
+                if (deel.isEmpty()) continue
+                item(kop) { Kopje(kop, Modifier.padding(start = 6.dp, top = 10.dp, bottom = 2.dp)) }
+                items(deel, { it.occ }) { a ->
+                    val d = a.begin.toLocalDate()
+                    AfspraakKaart(stand, a, d, klok, extra = "${d.dg} ${d.dayOfMonth} ${d.mnd}" + if (d.year != stand.vandaag.year) " ${d.year}" else "") { fm.clearFocus(); stand.openen(a.id, a.key, a) }
                 }
             }
         }
     }
-}
-
-// ---------- Afspraak ----------
-
-@Composable
-fun Afspraakpaneel(stand: Agendastand) {
-    var laatste by remember { mutableStateOf<Formulier?>(null) }
-    val nu = stand.formulier
-    LaunchedEffect(nu) { if (nu != null) laatste = nu }
-    val f = nu ?: laatste
-    Paneel(nu != null, { stand.formulier = null }, voet = if (f == null || f.alleenLezen) null else ({ AfspraakKnoppen(f) })) {
-        if (f == null) return@Paneel
-        key(f) { AfspraakInhoud(stand, f) }
-    }
-}
-
-@Composable
-private fun AfspraakInhoud(stand: Agendastand, f: Formulier) {
-    val p = LocalPalet.current
-    val fm = LocalFocusManager.current
-    val focus = remember { FocusRequester() }
-    val kan = !f.alleenLezen
-    LaunchedEffect(Unit) { if (f.id == null) { delay(180); runCatching { focus.requestFocus() } } }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Tekst(if (f.id == null) "Nieuwe afspraak" else if (kan) "Afspraak bewerken" else "Afspraak", 28, dikte = FontWeight.Bold, letters = Letters.groot, modifier = Modifier.weight(1f), regel = 1.1f)
-        RondeKnop(Iconen.close, "Sluiten") { stand.formulier = null }
-    }
-    FoutVak(f.fout)
-    f.bereik?.let { b -> Segmenten(listOf(Optie("this", "Alleen deze"), Optie("all", "Hele reeks")), b) { f.kiesBereik(it) } }
-    MetKop("Titel") { Veld(f.titel, { f.titel = it; f.geraakt = true }, Modifier.focusRequester(focus), "Bijv. Tandarts", max = 200, aan = kan, actie = ImeAction.Done, label = "Titel") }
-    Schakelaar("Hele dag", f.heleDag, bruikbaar = kan) { f.heleDag = it; f.geraakt = true }
-    for (eindeOok in listOf(false, true)) {
-        val t = if (eindeOok) f.eind else f.begin
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            MetKop(if (eindeOok) "Eindigt" else "Begint", Modifier.weight(1.6f)) { DatumKnop(t.toLocalDate(), aan = kan) { fm.clearFocus(); f.zetDatum(eindeOok, it) } }
-            if (!f.heleDag) MetKop(if (eindeOok) "Tot" else "Om", Modifier.weight(1f)) { TijdKnop(t.toLocalTime(), aan = kan) { fm.clearFocus(); f.zetTijd(eindeOok, it) } }
-        }
-    }
-    val kiesbaar = stand.kalenders.filter { it.schrijven || it.id == f.kalender }
-    MetKop("Agenda") {
-        Keuze(kiesbaar.map { Optie(it.id, it.naam + if (it.eigen) "" else " (${it.eigenaar})") }, f.kalender, aan = kan && f.bereik != "this") { f.kalender = it; f.geraakt = true }
-    }
-    if (f.bereik != "this") {
-        MetKop("Herhalen") {
-            Keuze(
-                listOf(Optie("none", "Niet"), Optie("daily", "Elke dag"), Optie("weekly", "Elke week"), Optie("monthly", "Elke maand"), Optie("yearly", "Elk jaar"), Optie("workdays", "Elke werkdag (ma–vr)"), Optie("rule", "Aangepast…")) +
-                    if (f.herhaal == "custom") listOf(Optie("custom", "Aangepast (ingesteld op ander apparaat)")) else emptyList(),
-                f.herhaal, aan = kan,
-            ) { f.kiesHerhaling(it) }
-        }
-        if (f.herhaal == "rule") Regelvak(f, kan)
-    }
-    MetKop("Locatie") { Veld(f.locatie, { f.locatie = it; f.geraakt = true }, hint = "Adres of online", max = 300, aan = kan, actie = ImeAction.Done, label = "Locatie") }
-    MetKop("Melding") {
-        val vast = listOf<Pair<Int?, String>>(null to "Geen", 0 to "Op het moment zelf", 5 to "5 minuten van tevoren", 15 to "15 minuten van tevoren", 30 to "30 minuten van tevoren", 60 to "1 uur van tevoren", 1440 to "1 dag van tevoren")
-        val m = f.melding
-        Keuze((vast + if (vast.none { it.first == m }) listOf(m to "$m minuten van tevoren") else emptyList()).map { Optie(it.first, it.second) }, m, aan = kan) { f.melding = it; f.geraakt = true }
-    }
-    MetKop("Notities") { Veld(f.notities, { f.notities = it; f.geraakt = true }, regels = 3, max = 5000, aan = kan, label = "Notities") }
-    when {
-        f.alleenLezen -> Tekst("Deze agenda is met je gedeeld om te bekijken; je kunt deze afspraak niet wijzigen.", 13, p.stil)
-        f.bereik == "this" -> Tekst("Je wijzigt alleen deze ene afspraak; de rest van de reeks blijft zoals hij is.", 13, p.stil)
-        f.bereik == "all" -> Tekst("Wijzigingen gelden voor de hele reeks.", 13, p.stil)
-    }
-}
-
-@Composable
-private fun AfspraakKnoppen(f: Formulier) {
-    val fm = LocalFocusManager.current
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (f.id != null && f.klaar) ZekerKnop(when (f.bereik) { "this" -> "Deze verwijderen"; "all" -> "Reeks verwijderen"; else -> "Verwijderen" }, Modifier.weight(1f)) { f.verwijder() }
-        Knop(if (f.bezig) "Bezig…" else "Opslaan", Soort.Vol, Modifier.weight(1f), aan = f.klaar && !f.bezig) { fm.clearFocus(); f.opslaan() }
-    }
-}
-
-@Composable
-private fun Regelvak(f: Formulier, kan: Boolean) {
-    val p = LocalPalet.current
-    val r = f.regel
-    val begin = f.begin.toLocalDate()
-    fun zet(n: Regel) { f.regel = n; f.geraakt = true }
-    Column(Modifier.fillMaxWidth().border(1.dp, p.lijn, RoundedCornerShape(18.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Tekst("Elke", 15, modifier = Modifier.width(44.dp))
-            Getal(r.elke, 999, Modifier.width(76.dp), kan, "Hoe vaak") { zet(r.copy(elke = it)) }
-            Keuze(listOf("DAILY", "WEEKLY", "MONTHLY", "YEARLY").map { Optie(it, Regel.eenheid(it, r.elke > 1)) }, r.soort, Modifier.weight(1f), kan) { zet(r.copy(soort = it)) }
-        }
-        if (r.soort == "WEEKLY") Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            WEEKDAGEN.forEachIndexed { i, wd ->
-                val dagen = r.dagen.ifEmpty { listOf(begin.wd) }
-                val aan = wd in dagen
-                Box(
-                    Modifier.weight(1f).druk(kan, .9f) {
-                        if (!aan || dagen.size > 1) zet(r.copy(dagen = WEEKDAGEN.filter { it in if (aan) dagen - wd else dagen + wd }))
-                    }.height(40.dp).background(if (aan) p.inkt else p.chip, RoundedCornerShape(12.dp)).semantics { selected = aan; contentDescription = DAGEN[i] },
-                    contentAlignment = Alignment.Center,
-                ) { Tekst(DG[i], 14, if (aan) p.opInkt else p.tekst, FontWeight.SemiBold, vast = true) }
-            }
-        }
-        if (r.soort == "MONTHLY") Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Tekst("Op", 15, modifier = Modifier.width(44.dp))
-            Keuze(Regel.maandOpties(begin).map { Optie(it.first, it.second) }, r.maandelijks, Modifier.weight(1f), kan) { zet(r.copy(maandelijks = it)) }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Tekst("Stopt", 15, modifier = Modifier.width(44.dp))
-            Keuze(listOf(Optie("never", "Nooit"), Optie("until", "Op datum"), Optie("count", "Na aantal keer")), r.einde, Modifier.weight(1f), kan) { zet(r.copy(einde = it, tot = r.tot ?: begin.plusDays(90))) }
-            if (r.einde == "until") DatumKnop(r.tot ?: begin.plusDays(90), Modifier.weight(1f), kan) { zet(r.copy(tot = it)) }
-            if (r.einde == "count") Getal(r.aantal, 9999, Modifier.width(80.dp), kan, "Aantal keer") { zet(r.copy(aantal = it)) }
-        }
-        Tekst(r.uitleg(begin), 13, p.stil)
-    }
-}
-
-@Composable
-private fun Getal(waarde: Int, max: Int, modifier: Modifier, aan: Boolean, label: String, zet: (Int) -> Unit) {
-    var t by remember { mutableStateOf("$waarde") }
-    Veld(t, { s -> t = s.filter { it.isDigit() }.take(4); t.toIntOrNull()?.let { zet(it.coerceIn(1, max)) } }, modifier, soort = KeyboardType.Number, actie = ImeAction.Done, aan = aan, label = label)
 }

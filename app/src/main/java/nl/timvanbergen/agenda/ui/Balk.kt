@@ -118,7 +118,7 @@ fun Balk(
                     .semantics { contentDescription = plusLabel },
                 contentAlignment = Alignment.Center,
             ) {
-                Icoon(Iconen.plus, 26.dp, p.tekst, 2.2f, Modifier.graphicsLayer { scaleX = schaal; scaleY = schaal })
+                Icoon(Iconen.plus, 27.dp, p.accentInkt, 2.4f, Modifier.graphicsLayer { scaleX = schaal; scaleY = schaal })
             }
         }
     }

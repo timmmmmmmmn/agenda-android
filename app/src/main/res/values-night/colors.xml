@@ -1,5 +1,5 @@
 <resources>
-    <color name="page_bg">#151821</color>
+    <color name="page_bg">#000000</color>
     <color name="widget_bg">#111316</color>
     <color name="widget_text">#F2F3F5</color>
     <color name="widget_muted">#8C929B</color>

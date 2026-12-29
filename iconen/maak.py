@@ -7,7 +7,7 @@ from fontTools.pens.svgPathPen import SVGPathPen
 from fontTools.pens.transformPen import TransformPen
 from fontTools.pens.boundsPen import BoundsPen
 A=os.path.expanduser('~/AndroidStudioProjects/Agenda/app/src/main/res/'); N=os.path.expanduser('~/notities/android/app/src/main/res/')
-f=instantiateVariableFont(TTFont(A+'font/instrument_sans.ttf'),{'wght':700,**({'wdth':100} if any(a.axisTag=='wdth' for a in TTFont(A+'font/instrument_sans.ttf')['fvar'].axes) else {})})
+f=instantiateVariableFont(TTFont(os.path.join(os.path.dirname(os.path.abspath(__file__)),'instrument_sans.ttf')),{'wght':700,**({'wdth':100} if any(a.axisTag=='wdth' for a in TTFont(os.path.join(os.path.dirname(os.path.abspath(__file__)),'instrument_sans.ttf'))['fvar'].axes) else {})})
 from fontTools.ttLib.removeOverlaps import removeOverlaps
 removeOverlaps(f,[f.getBestCmap()[ord(c)] for c in '0123456789'])
 gs=f.getGlyphSet(); cm=f.getBestCmap()

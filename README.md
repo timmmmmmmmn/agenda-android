@@ -5,6 +5,7 @@ Volledig native: Kotlin en Jetpack Compose, zonder WebView. De app praat rechtst
 dezelfde server als de website.
 
 - Planning, dag, week en maand; afspraken slepen, herhalen, delen en zoeken
+- Tik in het rooster voor een nieuwe afspraak, of typ "Kapper morgen 14:30"
 - Op tablets en breed scherm staan planning en agenda naast elkaar
 - Widget, herinneringen op de minuut en automatische updates
 - Het app-icoon toont de datum van vandaag (uit te zetten bij Instellingen → Weergave)
@@ -40,7 +41,8 @@ Testen tegen een server op je eigen computer kan met een testversie:
 
 De zwevende balk onderin komt uit Dartscheme (`ui/Balk.kt`): een doorschijnende pil met een
 lens die naar het gekozen tabblad schuift. De uitklapmenu's zijn op Android 13+ van glas
-(`glass/`); op oudere toestellen zijn het gewone menu's. Al het andere is plat.
+(`glass/`); op oudere toestellen zijn het gewone menu's. De verlopen (`ui/Verloop.kt`) volgen de kleur van
+de agenda en van de maand. Het lettertype is Google Sans Flex (OFL, zie `licenties/`).
 
 De menu's zijn overgenomen uit
 [expo-glass-custom-menu](https://github.com/rit3zh/expo-glass-custom-menu) (MIT, zie

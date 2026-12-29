@@ -33,7 +33,8 @@ fun Inloggen(stand: Agendastand) {
     var nieuw by rememberSaveable { mutableStateOf(false) }
     var wacht by rememberSaveable { mutableStateOf(false) }
     BackHandler(nieuw || wacht) { nieuw = false; wacht = false }
-    Box(Modifier.fillMaxSize().background(p.bg).systemBarsPadding().imePadding(), contentAlignment = Alignment.Center) {
+    val s = seizoen(LocalDate.now())
+    Box(Modifier.fillMaxSize().background(p.bg).hemel(s.a, s.b, 420.dp, p.donker).systemBarsPadding().imePadding(), contentAlignment = Alignment.Center) {
         Column(Modifier.widthIn(max = 460.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             // Het icoon van de app: de datum van vandaag.
             Box(Modifier.size(64.dp).background(p.inkt, RoundedCornerShape(18.dp)), contentAlignment = Alignment.Center) {

@@ -6,6 +6,12 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.ui.input.pointer.PointerEventPass
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -21,7 +27,9 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -47,18 +55,17 @@ import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
-private val UUR = 52.dp
 private const val SNAP = 15
 
 private val NUL: LocalDate = LocalDate.of(1970, 1, 5) // een maandag
 
-private fun paginaVan(w: Weergave, d: LocalDate): Int = when (w) {
+internal fun paginaVan(w: Weergave, d: LocalDate): Int = when (w) {
     Weergave.Dag -> ChronoUnit.DAYS.between(NUL, d).toInt()
     Weergave.Week -> ChronoUnit.WEEKS.between(NUL, d.weekBegin).toInt()
     else -> ChronoUnit.MONTHS.between(NUL.withDayOfMonth(1), d.withDayOfMonth(1)).toInt()
 }
 
-private fun dagVan(w: Weergave, p: Int): LocalDate = when (w) {
+internal fun dagVan(w: Weergave, p: Int): LocalDate = when (w) {
     Weergave.Dag -> NUL.plusDays(p.toLong())
     Weergave.Week -> NUL.plusWeeks(p.toLong())
     else -> NUL.withDayOfMonth(1).plusMonths(p.toLong())
@@ -86,7 +93,7 @@ fun Kalenderblad(stand: Agendastand, w: Weergave, strook: Boolean = true) {
         }
     }
     val d = LocalDensity.current
-    val scroll = rememberScrollState(with(d) { (UUR * if (stand.vandaag in stukDagen(w, stand.dag)) (LocalDateTime.now().hour - 3).coerceAtLeast(0) else 7).roundToPx() })
+    val scroll = rememberScrollState(with(d) { (stand.uurHoogte.dp * if (stand.vandaag in stukDagen(w, stand.dag)) (LocalDateTime.now().hour - 2).coerceAtLeast(0) else 7).roundToPx() })
     Column(Modifier.fillMaxSize()) {
         if (w == Weergave.Dag && strook) Weekstrook(stand)
         HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1, key = { it }) { p ->
@@ -99,27 +106,44 @@ fun Kalenderblad(stand: Agendastand, w: Weergave, strook: Boolean = true) {
 
 private fun stukDagen(w: Weergave, d: LocalDate) = if (w == Weergave.Dag) d..d else d.weekBegin..d.weekBegin.plusDays(6)
 
+/** De week boven de dagweergave; vegen gaat een week verder en houdt dezelfde weekdag vast. */
 @Composable
 private fun Weekstrook(stand: Agendastand) {
     val p = LocalPalet.current
-    val begin = stand.dag.weekBegin
-    val lijst = stand.zichtbaar(stand.afspraken(Weergave.Dag, begin))
-    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp).padding(bottom = 6.dp)) {
-        for (i in 0L..6L) {
-            val d = begin.plusDays(i)
-            val aan = d == stand.dag
-            val nu = d == stand.vandaag
-            val iets = lijst.any { it.op(d) }
-            Column(
-                Modifier.weight(1f).druk(schaal = .92f) { if (!aan) stand.blader(d) }
-                    .clearAndSetSemantics { contentDescription = "${d.dag} ${d.dayOfMonth} ${d.maand}"; selected = aan; onClick { stand.blader(d); true } },
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp),
-            ) {
-                Tekst(d.dg.uppercase(), 11, p.stil, FontWeight.Bold, spatie = .08.em, vast = true)
-                Box(Modifier.size(38.dp).background(if (aan) p.inkt else Color.Transparent, CircleShape), contentAlignment = Alignment.Center) {
-                    Tekst("${d.dayOfMonth}", 21, if (aan) p.opInkt else if (nu) p.accentInkt else p.tekst, FontWeight.Bold, letters = Letters.groot, vast = true)
+    val pager = rememberPagerState(paginaVan(Weergave.Week, stand.dag)) { 60_000 }
+    var stuurt by remember { mutableStateOf(false) }
+    LaunchedEffect(stand.dag) {
+        val doel = paginaVan(Weergave.Week, stand.dag)
+        if (doel == pager.currentPage) return@LaunchedEffect
+        stuurt = true
+        try { if (abs(doel - pager.currentPage) <= 3) pager.animateScrollToPage(doel) else pager.scrollToPage(doel) } finally { stuurt = false }
+    }
+    LaunchedEffect(pager) {
+        snapshotFlow { pager.settledPage }.collect { n ->
+            val verschil = (n - paginaVan(Weergave.Week, stand.dag)).toLong()
+            if (!stuurt && verschil != 0L) stand.blader(stand.dag.plusWeeks(verschil))
+        }
+    }
+    HorizontalPager(pager, Modifier.fillMaxWidth().padding(bottom = 8.dp), key = { it }) { n ->
+        val begin = dagVan(Weergave.Week, n)
+        val lijst = stand.zichtbaar(stand.afspraken(Weergave.Dag, begin))
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+            for (i in 0L..6L) {
+                val d = begin.plusDays(i)
+                val aan = d == stand.dag
+                val nu = d == stand.vandaag
+                val kleuren = lijst.filter { it.op(d) }.mapNotNull { stand.kalender(it.kalender)?.kleur }.distinct().take(3)
+                Column(
+                    Modifier.weight(1f).druk(schaal = .92f) { if (!aan) stand.blader(d) }
+                        .clearAndSetSemantics { contentDescription = "${d.dag} ${d.dayOfMonth} ${d.maand}"; selected = aan; onClick { stand.blader(d); true } },
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Tekst(d.dg, 13, if (nu) p.accentInkt else p.stil, FontWeight.SemiBold, vast = true)
+                    Box(Modifier.size(38.dp).background(if (!aan) Color.Transparent else if (nu) p.accent else p.inkt, CircleShape), contentAlignment = Alignment.Center) {
+                        Tekst("${d.dayOfMonth}", 19, if (aan) (if (nu) Color.White else p.opInkt) else if (nu) p.accentInkt else p.tekst, FontWeight.SemiBold, letters = Letters.groot, vast = true)
+                    }
+                    Row(Modifier.height(5.dp), horizontalArrangement = Arrangement.spacedBy(2.5.dp)) { kleuren.forEach { Box(Modifier.size(5.dp).background(it, CircleShape)) } }
                 }
-                Box(Modifier.size(5.dp).background(if (!iets) Color.Transparent else if (aan) p.accent else p.stil.copy(alpha = .55f), CircleShape))
             }
         }
     }
@@ -128,12 +152,14 @@ private fun Weekstrook(stand: Agendastand) {
 // ---------- Dag en week ----------
 
 /** Wat er wordt versleept: het hele blok, of alleen de onderrand ([rek]). */
-private class Sleep(val a: Afspraak, val rek: Boolean, val greep: Float, val dag: LocalDate, val kleur: Color, x: Float, y: Float) {
+private class Sleep(val a: Afspraak, val rek: Boolean, val greep: Float, val dag: LocalDate, x: Float, y: Float) {
     var x by mutableFloatStateOf(x)
     var y by mutableFloatStateOf(y)
     var begin: LocalDateTime by mutableStateOf(a.begin)
     var eind: LocalDateTime by mutableStateOf(a.eind)
 }
+
+private fun leegBlok(van: LocalDateTime) = Afspraak(-1, 0, "", true, "Nieuwe afspraak", "", "", false, van, van.plusMinutes(30), false)
 
 private fun minuten(van: LocalDate, t: LocalDateTime) = ChronoUnit.MINUTES.between(van.atStartOfDay(), t).toInt()
 
@@ -145,17 +171,18 @@ private fun Tijdblad(stand: Agendastand, dagen: List<LocalDate>, scroll: ScrollS
     val w = if (week) Weergave.Week else Weergave.Dag
     val lijst = stand.zichtbaar(stand.afspraken(w, dagen[0]))
     val hele = lijst.filter { it.heleDag && dagen.any(it::op) }
+    val banen = remember(hele, dagen) { if (week) weekbanen(hele, dagen[0]) else listOf(hele) }
     Column(Modifier.fillMaxSize()) {
         if (week) Row(Modifier.padding(start = goot, bottom = 6.dp)) {
             dagen.forEach { d ->
                 val nu = d == stand.vandaag
                 Column(
                     Modifier.weight(1f).druk(schaal = .92f, label = "Dag openen") { stand.naarDag(d) },
-                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp),
                 ) {
-                    Tekst(d.dg.uppercase(), 11, p.stil, FontWeight.Bold, spatie = .08.em, vast = true)
-                    Box(Modifier.size(34.dp).background(if (nu) p.inkt else Color.Transparent, CircleShape), contentAlignment = Alignment.Center) {
-                        Tekst("${d.dayOfMonth}", 20, if (nu) p.opInkt else p.tekst, FontWeight.Bold, letters = Letters.groot, vast = true)
+                    Tekst(d.dg, 13, if (nu) p.accentInkt else p.stil, FontWeight.SemiBold, vast = true)
+                    Box(Modifier.size(34.dp).background(if (nu) p.accent else Color.Transparent, CircleShape), contentAlignment = Alignment.Center) {
+                        Tekst("${d.dayOfMonth}", 18, if (nu) Color.White else p.tekst, FontWeight.SemiBold, letters = Letters.groot, vast = true)
                     }
                 }
             }
@@ -163,18 +190,19 @@ private fun Tijdblad(stand: Agendastand, dagen: List<LocalDate>, scroll: ScrollS
         // Hele dagen; op de lege ruimte tikken maakt een nieuwe.
         Row(Modifier.fillMaxWidth().heightIn(min = 20.dp).padding(bottom = 4.dp, end = if (week) 0.dp else 10.dp)) {
             Box(Modifier.width(goot).padding(top = 3.dp, end = 6.dp), contentAlignment = Alignment.TopEnd) {
-                if (hele.isNotEmpty() && !week) Tekst("hele dag", 10, p.stil, uitlijnen = TextAlign.End, regel = 1.1f, vast = true)
+                if (hele.isNotEmpty() && !week) Tekst("hele\ndag", 11, p.stil, uitlijnen = TextAlign.End, regel = 1.1f, vast = true)
             }
-            dagen.forEach { d ->
-                Column(
-                    Modifier.weight(1f).heightIn(min = 18.dp).pointerInput(d) { detectTapGestures { stand.nieuw(d.atTime(9, 0), heleDag = true) } }.padding(horizontal = 1.5.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    hele.filter { it.op(d) }.forEach { a ->
-                        Box(
-                            Modifier.fillMaxWidth().druk { stand.openen(a.id, a.key, a) }
-                                .background(stand.kalender(a.kalender)!!.vol(p.donker), RoundedCornerShape(6.dp)).padding(horizontal = if (week) 4.dp else 8.dp, vertical = 2.dp)
-                        ) { Tekst(a.naam, if (week) 11 else 13, Color.White, FontWeight.SemiBold, regels = 1) }
+            dagen.forEachIndexed { k, d ->
+                BoxWithConstraints(Modifier.weight(1f).heightIn(min = 18.dp).pointerInput(d) { detectTapGestures { stand.nieuw(d.atTime(9, 0), heleDag = true) } }) {
+                    val cel = maxWidth
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        banen[k].forEach { a ->
+                            if (a == null) Spacer(Modifier.height(20.dp))
+                            else if (week) Loper(a, stand.kalender(a.kalender)!!.kleur, d, cel, 20.dp, Modifier.druk { stand.openen(a.id, a.key, a) }, 12)
+                            else Box(
+                                Modifier.fillMaxWidth().druk { stand.openen(a.id, a.key, a) }.background(vol(duo(stand.kalender(a.kalender)!!.kleur), p.donker), RoundedCornerShape(10.dp)).padding(horizontal = 12.dp, vertical = 5.dp)
+                            ) { Tekst(a.naam, 14, Color.White, FontWeight.SemiBold, regels = 1) }
+                        }
                     }
                 }
             }
@@ -188,7 +216,9 @@ private fun Tijdblad(stand: Agendastand, dagen: List<LocalDate>, scroll: ScrollS
 private fun Uren(stand: Agendastand, dagen: List<LocalDate>, lijst: List<Afspraak>, scroll: ScrollState, goot: Dp) {
     val p = LocalPalet.current
     val week = dagen.size > 1
+    val UUR = stand.uurHoogte.dp
     val dichtheid = LocalDensity.current
+    val scope = rememberCoroutineScope()
     val tril = rememberTril()
     val uurPx = with(dichtheid) { UUR.toPx() }
     val gootPx = with(dichtheid) { goot.toPx() }
@@ -199,8 +229,9 @@ private fun Uren(stand: Agendastand, dagen: List<LocalDate>, lijst: List<Afspraa
     var sleep by remember { mutableStateOf<Sleep?>(null) }
     var kijkHoogte by remember { mutableIntStateOf(0) }
     val onderPx = with(dichtheid) { balkRuimte().toPx() }
-    var nu by remember { mutableStateOf(LocalDateTime.now()) }
-    LaunchedEffect(Unit) { while (true) { delay(20_000); nu = LocalDateTime.now() } }
+    val nu = rememberKlok()
+    // De nieuwe afspraak die in het blaadje onderin wordt ingevuld, staat ook al in het rooster.
+    val nieuwe = stand.formulier?.takeIf { it.id == null && it.meer == null && !it.heleDag }
 
     // De vinger staat op (x, y) in het zichtbare vak; de tijd volgt uit waar het rooster dan staat.
     fun volg(s: Sleep, breed: Float) {
@@ -233,10 +264,34 @@ private fun Uren(stand: Agendastand, dagen: List<LocalDate>, lijst: List<Afspraa
                 if (v != 0f && scroll.scrollBy(v) != 0f) volg(s, breed)
             }
         }
-        Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
+        LaunchedEffect(nieuwe) {
+            val f = nieuwe ?: return@LaunchedEffect
+            withFrameNanos { }; withFrameNanos { }
+            if (f.begin.toLocalDate() in dagen) scroll.animateScrollTo(((minuten(f.begin.toLocalDate(), f.begin) / 60f - 1.2f) * uurPx).roundToInt().coerceAtLeast(0))
+        }
+        Column(Modifier.fillMaxSize().pointerInput(Unit) {
+            // Met twee vingers de uren hoger of lager maken; wat ertussen zit blijft op zijn plek.
+            awaitEachGesture {
+                awaitFirstDown(false, PointerEventPass.Initial)
+                var bezig = false
+                do {
+                    val e = awaitPointerEvent(PointerEventPass.Initial)
+                    if (e.changes.count { it.pressed } >= 2) {
+                        bezig = true
+                        val y = e.calculateCentroid(false).y
+                        val oud = stand.uurHoogte
+                        stand.zoom(oud * e.calculateZoom())
+                        val k = stand.uurHoogte / oud
+                        if (k != 1f) scope.launch { val doel = (scroll.value + y) * k - y; withFrameNanos { }; scroll.scrollTo(doel.roundToInt()) }
+                        e.changes.forEach { it.consume() }
+                    } else if (bezig) e.changes.forEach { it.consume() }
+                } while (e.changes.any { it.pressed })
+                if (bezig) stand.bewaarZoom()
+            }
+        }.verticalScroll(scroll)) {
             Box(
                 Modifier.fillMaxWidth().height(UUR * 24)
-                    .pointerInput(dagen, breed) {
+                    .pointerInput(dagen, breed, uurPx) {
                         detectTapGestures { o ->
                             if (o.x < gootPx) return@detectTapGestures
                             val k = ((o.x - gootPx) / ((breed - gootPx) / dagen.size)).toInt().coerceIn(0, dagen.size - 1)
@@ -246,7 +301,7 @@ private fun Uren(stand: Agendastand, dagen: List<LocalDate>, lijst: List<Afspraa
                             else stand.nieuw(dagen[k].atStartOfDay().plusMinutes((floor(o.y / uurPx * 2) * 30).toLong().coerceAtMost(23 * 60 + 30)))
                         }
                     }
-                    .pointerInput(dagen, breed) {
+                    .pointerInput(dagen, breed, uurPx) {
                         detectDragGesturesAfterLongPress(
                             onDragStart = { o ->
                                 val k = ((o.x - gootPx) / ((breed - gootPx) / dagen.size)).toInt().coerceIn(0, dagen.size - 1)
@@ -256,13 +311,18 @@ private fun Uren(stand: Agendastand, dagen: List<LocalDate>, lijst: List<Afspraa
                                     val top = b.van / 60f * uurPx
                                     val onder = top + maxOf((b.tot - b.van) / 60f * uurPx, 20.dp.toPx())
                                     val rek = o.y > onder - 16.dp.toPx() && onder - top > 30.dp.toPx() && b.a.eind <= dagen[k].plusDays(1).atStartOfDay()
-                                    sleep = Sleep(b.a, rek, o.y - top, dagen[k], stand.kalender(b.a.kalender)!!.vol(p.donker), o.x, o.y - scroll.value)
+                                    sleep = Sleep(b.a, rek, o.y - top, dagen[k], o.x, o.y - scroll.value)
+                                } else if (b == null && o.x >= gootPx) {
+                                    // Vasthouden op een leeg stuk en slepen: meteen een nieuwe met de goede lengte.
+                                    tril(Tril.Lang)
+                                    val van = dagen[k].atStartOfDay().plusMinutes((floor(o.y / uurPx * 2) * 30).toLong().coerceAtMost(23 * 60 + 30))
+                                    sleep = Sleep(leegBlok(van), true, 0f, dagen[k], o.x, o.y - scroll.value)
                                 }
                             },
                             onDrag = { c, _ ->
                                 sleep?.let { s -> c.consume(); s.x = c.position.x; s.y = c.position.y - scroll.value; volg(s, breed) }
                             },
-                            onDragEnd = { sleep?.let { s -> sleep = null; stand.verplaats(s.a, s.begin, s.eind) } },
+                            onDragEnd = { sleep?.let { s -> sleep = null; if (s.a.id < 0) stand.nieuw(s.begin, tot = s.eind) else stand.verplaats(s.a, s.begin, s.eind) } },
                             onDragCancel = { sleep = null },
                         )
                     }
@@ -275,7 +335,7 @@ private fun Uren(stand: Agendastand, dagen: List<LocalDate>, lijst: List<Afspraa
                         }
                     }
             ) {
-                for (u in 1..23) Tekst("$u:00", 13, p.stil, FontWeight.SemiBold, Modifier.offset(y = UUR * u - 10.dp).width(goot - 6.dp), Letters.groot, uitlijnen = TextAlign.End, vast = true)
+                for (u in 1..23) Tekst(if (week) "$u" else "$u:00", 12, p.stil, FontWeight.Medium, Modifier.offset(y = UUR * u - 8.dp).width(goot - 8.dp), uitlijnen = TextAlign.End, vast = true, tabel = true)
                 blokken.forEachIndexed { k, rij ->
                     rij.forEach { b ->
                         val deel = vak / b.kolommen
@@ -289,6 +349,19 @@ private fun Uren(stand: Agendastand, dagen: List<LocalDate>, lijst: List<Afspraa
                         Box(Modifier.offset(goot + vak * k, y - 1.dp).size(vak, 2.dp).background(Rood))
                     }
                 }
+                nieuwe?.let { f ->
+                    val k = dagen.indexOf(f.begin.toLocalDate())
+                    if (k >= 0) {
+                        val van = minuten(dagen[k], f.begin)
+                        val tot = minuten(dagen[k], f.eind).coerceIn(van, 1440)
+                        val kleur = stand.kalender(f.kalender)?.kleur ?: p.accent
+                        Box(
+                            Modifier.offset(goot + vak * k + 1.5.dp, UUR * (van / 60f) + 1.dp).width(vak - 3.dp).height((UUR * ((tot - van) / 60f) - 2.dp).coerceAtLeast(20.dp))
+                                .shadow(12.dp, RoundedCornerShape(10.dp)).background(p.vlak, RoundedCornerShape(10.dp)).background(kleur.copy(alpha = .28f), RoundedCornerShape(10.dp))
+                                .border(2.dp, kleur, RoundedCornerShape(10.dp)).padding(horizontal = if (week) 4.dp else 11.dp, vertical = 5.dp)
+                        ) { if (tot - van >= 25) Tekst(f.titel.ifEmpty { "Nieuw" }, if (week) 11 else 15, p.tekst, FontWeight.SemiBold, regels = 1, regel = 1.2f) }
+                    }
+                }
                 sleep?.let { s ->
                     val dag = s.begin.toLocalDate()
                     val k = if (s.rek) dagen.indexOf(s.dag) else dagen.indexOf(dag)
@@ -297,11 +370,11 @@ private fun Uren(stand: Agendastand, dagen: List<LocalDate>, lijst: List<Afspraa
                         val tot = minuten(dagen[k], s.eind).coerceIn(van, 1440)
                         Blokje(stand, s.a, week, (UUR * ((tot - van) / 60f) - 2.dp).coerceAtLeast(20.dp), s.begin, s.eind,
                             Modifier.offset(goot + vak * k + 1.5.dp, UUR * (van / 60f) + 1.dp).width(vak - 3.dp)
-                                .graphicsLayer { scaleX = 1.02f; scaleY = 1.02f }.shadow(14.dp, RoundedCornerShape(7.dp)))
+                                .graphicsLayer { scaleX = 1.02f; scaleY = 1.02f }.shadow(16.dp, RoundedCornerShape(10.dp)))
                     }
                 }
             }
-            Spacer(Modifier.height(balkRuimte()))
+            Spacer(Modifier.height(if (nieuwe != null) this@BoxWithConstraints.maxHeight * .7f else balkRuimte()))
         }
     }
 }
@@ -316,21 +389,25 @@ private fun raak(blokken: List<Blok>, x: Float, y: Float, uur: Float, minstens: 
 
 @Composable
 private fun Blokje(stand: Agendastand, a: Afspraak, week: Boolean, hoog: Dp, begin: LocalDateTime, eind: LocalDateTime, modifier: Modifier) {
-    val vul = stand.kalender(a.kalender)?.vol(LocalPalet.current.donker) ?: return
-    val kort = hoog < 40.dp
-    val tijd = if (kort || week) begin.hm() else "${begin.hm()} – ${eind.hm()}" + if (a.locatie.isNotEmpty()) " · ${a.locatie}" else ""
+    val p = LocalPalet.current
+    val kleur = stand.kalender(a.kalender)?.kleur ?: if (a.id < 0) p.accent else return
+    val vul = remember(kleur, p.donker) { vol(duo(kleur), p.donker) }
+    val vorm = RoundedCornerShape(if (week) 7.dp else 10.dp)
+    val kort = hoog < 42.dp
+    val tijd = if (week && !kort) begin.hm() else "${begin.hm()} – ${eind.hm()}" + if (a.locatie.isNotEmpty() && !week) " · ${a.locatie}" else ""
+    val voorbij = eind <= LocalDateTime.now()
     Box(
-        modifier.height(hoog).clip(RoundedCornerShape(7.dp)).background(vul)
+        modifier.height(hoog).clip(vorm).background(p.bg).graphicsLayer { alpha = if (voorbij) .55f else 1f }.background(vul)
             .clearAndSetSemantics { contentDescription = "${a.naam}, ${begin.hm()} tot ${eind.hm()}"; onClick("Openen") { stand.openen(a.id, a.key, a); true } }
-            .padding(horizontal = if (week) 4.dp else 9.dp, vertical = if (kort) 1.dp else 5.dp),
+            .padding(horizontal = if (week) 4.dp else 11.dp, vertical = if (kort) 1.dp else if (week) 3.dp else 6.dp),
         contentAlignment = if (kort) Alignment.CenterStart else Alignment.TopStart,
     ) {
-        if (kort) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Tekst(a.naam, if (week) 11 else 13, Color.White, FontWeight.SemiBold, Modifier.weight(1f, false), regels = 1, regel = 1.15f)
+        if (kort) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Tekst(a.naam, if (week) 11 else 14, Color.White, FontWeight.SemiBold, Modifier.weight(1f, false), regels = 1, regel = 1.15f)
             if (!week) Tekst(tijd, 12, Color.White.copy(alpha = .85f), regels = 1, regel = 1.15f)
         } else Column {
-            Tekst(a.naam, if (week) 11 else 14, Color.White, FontWeight.SemiBold, regel = 1.2f, regels = ((hoog.value - 24) / 17).toInt().coerceAtLeast(1))
-            Tekst(tijd, if (week) 10 else 12, Color.White.copy(alpha = .85f), regels = 1)
+            Tekst(a.naam, if (week) 11 else 15, Color.White, FontWeight.SemiBold, regel = 1.2f, regels = ((hoog.value - 26) / 18).toInt().coerceAtLeast(1))
+            Tekst(tijd, if (week) 10 else 13, Color.White.copy(alpha = .85f), regels = 1)
         }
     }
 }
@@ -348,24 +425,25 @@ private fun Maandblad(stand: Agendastand, maand: LocalDate) {
     val p = LocalPalet.current
     val begin = maand.weekBegin
     val lijst = stand.zichtbaar(stand.afspraken(Weergave.Maand, maand)).sortedWith(compareBy({ !it.heleDag }, { it.begin }))
-    val perDag = remember(lijst, begin) { List(42) { i -> lijst.filter { it.op(begin.plusDays(i.toLong())) } } }
+    val weken = if (begin.plusDays(28).month != maand.month) 4 else if (begin.plusDays(35).month != maand.month) 5 else 6
+    val perDag = remember(lijst, begin) { List(6) { w -> weekbanen(lijst, begin.plusWeeks(w.toLong())) }.flatten() }
     val nuPerDag by rememberUpdatedState(perDag)
     val d = LocalDensity.current
     val tril = rememberTril()
     var sleep by remember { mutableStateOf<Maandsleep?>(null) }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
-            DG.forEach { Tekst(it.uppercase(), 11, p.stil, FontWeight.Bold, Modifier.weight(1f), uitlijnen = TextAlign.Center, spatie = .08.em, vast = true) }
+            DG.forEach { Tekst(it, 13, p.stil, FontWeight.SemiBold, Modifier.weight(1f), uitlijnen = TextAlign.Center, vast = true) }
         }
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            val rij = ((maxHeight - balkRuimte() + 14.dp) / 6).coerceAtLeast(82.dp)
-            val kop = 28.dp
-            val chip = 18.dp
+            val rij = ((maxHeight - balkRuimte() + 14.dp) / weken).coerceAtLeast(82.dp)
+            val kop = 34.dp
+            val chip = 19.dp
             val passen = ((rij - kop) / chip).toInt().coerceAtLeast(2)
             val vakPx = constraints.maxWidth / 7f
             val ruim = maxWidth / 7 > 84.dp
             val rijPx = with(d) { rij.toPx() }
-            fun cel(o: Offset) = (o.y / rijPx).toInt().coerceIn(0, 5) * 7 + (o.x / vakPx).toInt().coerceIn(0, 6)
+            fun cel(o: Offset) = (o.y / rijPx).toInt().coerceIn(0, weken - 1) * 7 + (o.x / vakPx).toInt().coerceIn(0, 6)
             fun chipBij(o: Offset, c: Int): Pair<Afspraak?, Boolean> {
                 val i = floor((o.y - (c / 7) * rijPx - with(d) { kop.toPx() }) / with(d) { chip.toPx() }).toInt()
                 val dezeDag = nuPerDag[c]
@@ -380,12 +458,7 @@ private fun Maandblad(stand: Agendastand, maand: LocalDate) {
                                 val c = cel(o)
                                 val dag = begin.plusDays(c.toLong())
                                 tril(Tril.Tik)
-                                val (a, meer) = chipBij(o, c)
-                                when {
-                                    a != null -> stand.openen(a.id, a.key, a)
-                                    meer || o.y - (c / 7) * rijPx < kop.toPx() -> stand.naarDag(dag)
-                                    else -> stand.nieuw(dag.atTime(9, 0))
-                                }
+                                stand.dagblad = dag
                             }
                         }
                         .pointerInput(maand, rijPx, passen) {
@@ -410,7 +483,7 @@ private fun Maandblad(stand: Agendastand, maand: LocalDate) {
                             )
                         }
                 ) {
-                    for (r in 0 until 6) Row(Modifier.fillMaxWidth().height(rij)) {
+                    for (r in 0 until weken) Row(Modifier.fillMaxWidth().height(rij)) {
                         for (k in 0 until 7) {
                             val i = r * 7 + k
                             val dag = begin.plusDays(i.toLong())
@@ -422,23 +495,25 @@ private fun Maandblad(stand: Agendastand, maand: LocalDate) {
                                     .background(if (sleep?.naar == i) p.accentZacht else Color.Transparent)
                                     .drawBehind { drawLine(p.lijn, Offset.Zero, Offset(size.width, 0f), 1.dp.toPx()) }
                                     .clearAndSetSemantics {
-                                        contentDescription = "${dag.dag} ${dag.dayOfMonth} ${dag.maand}" + if (af.isEmpty()) "" else ", " + af.joinToString { it.naam }
-                                        onClick("Dag openen") { stand.naarDag(dag); true }
+                                        contentDescription = "${dag.dag} ${dag.dayOfMonth} ${dag.maand}" + if (af.all { it == null }) "" else ", " + af.filterNotNull().joinToString { it.naam }
+                                        onClick("Dag openen") { stand.dagblad = dag; true }
                                     }
-                                    .padding(horizontal = 1.5.dp)
-                                    .graphicsLayer { alpha = if (buiten) .45f else 1f }
+                                    .graphicsLayer { alpha = if (buiten) .38f else 1f }
                             ) {
                                 Box(Modifier.height(kop).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                    Box(Modifier.size(24.dp).background(if (nu) p.inkt else Color.Transparent, CircleShape), contentAlignment = Alignment.Center) {
-                                        Tekst("${dag.dayOfMonth}", 16, if (nu) p.opInkt else p.tekst, FontWeight.Bold, letters = Letters.groot, vast = true)
+                                    Box(Modifier.size(27.dp).background(if (nu) p.accent else Color.Transparent, CircleShape), contentAlignment = Alignment.Center) {
+                                        Tekst("${dag.dayOfMonth}", 15, if (nu) Color.White else p.tekst, FontWeight.SemiBold, letters = Letters.groot, vast = true)
                                     }
                                 }
                                 val tonen = if (af.size > passen) passen - 1 else af.size
                                 af.take(tonen).forEach { a ->
-                                    Maandchip(a, stand.kalender(a.kalender)!!.vol(p.donker), Modifier.graphicsLayer { alpha = if (sleep?.a?.occ == a.occ) .3f else 1f }, tijd = ruim)
+                                    val m = Modifier.graphicsLayer { alpha = if (a != null && sleep?.a?.occ == a.occ) .3f else 1f }
+                                    if (a == null) Spacer(Modifier.height(chip))
+                                    else if (a.balk) Loper(a, stand.kalender(a.kalender)!!.kleur, dag, with(d) { vakPx.toDp() }, 17.dp, m.padding(bottom = 2.dp), 11)
+                                    else Maandchip(a, stand.kalender(a.kalender)!!.kleur, m, ruim)
                                 }
                                 if (af.size > passen) Box(Modifier.height(chip).padding(start = 3.dp), contentAlignment = Alignment.CenterStart) {
-                                    Tekst("+${af.size - tonen}", 11, p.stil, FontWeight.Bold, regels = 1, vast = true)
+                                    Tekst("+${af.drop(tonen).count { it != null }}", 12, p.stil, FontWeight.Bold, regels = 1, vast = true)
                                 }
                             }
                         }
@@ -446,7 +521,7 @@ private fun Maandblad(stand: Agendastand, maand: LocalDate) {
                     Spacer(Modifier.height(balkRuimte() - 14.dp))
                 }
                 sleep?.let { s ->
-                    Maandchip(s.a, stand.kalender(s.a.kalender)!!.vol(p.donker), Modifier
+                    Maandchip(s.a, stand.kalender(s.a.kalender)!!.kleur, Modifier
                         .offset { IntOffset((s.x - vakPx / 2).roundToInt(), (s.y - 34.dp.toPx()).roundToInt()) }
                         .width(with(d) { vakPx.toDp() } + 20.dp).shadow(12.dp, RoundedCornerShape(5.dp)))
                 }
@@ -455,10 +530,45 @@ private fun Maandblad(stand: Agendastand, maand: LocalDate) {
     }
 }
 
+/**
+ * Eén dag van een balk die over meer dagen loopt. Elke dag tekent zijn eigen stuk van hetzelfde
+ * verloop en dezelfde tekst, zodat het samen één balk lijkt.
+ */
 @Composable
-private fun Maandchip(a: Afspraak, vul: Color, modifier: Modifier, tijd: Boolean = false) {
-    Box(modifier.fillMaxWidth().height(18.dp).padding(bottom = 2.dp).background(vul, RoundedCornerShape(4.dp)).padding(horizontal = 3.dp), contentAlignment = Alignment.CenterStart) {
+private fun Loper(a: Afspraak, kleur: Color, dag: LocalDate, cel: Dp, hoog: Dp, modifier: Modifier, letter: Int) {
+    val p = LocalPalet.current
+    val week = dag.weekBegin
+    val eerste = maxOf(a.begin.toLocalDate(), week)
+    val laatste = minOf(a.eind.minusNanos(1).toLocalDate(), week.plusDays(6))
+    val k = ChronoUnit.DAYS.between(eerste, dag).toInt()
+    val n = ChronoUnit.DAYS.between(eerste, laatste).toInt() + 1
+    val celPx = with(LocalDensity.current) { cel.toPx() }
+    val l = if (dag == a.begin.toLocalDate()) 6.dp else 0.dp
+    val r = if (dag == a.eind.minusNanos(1).toLocalDate()) 6.dp else 0.dp
+    val vul = remember(kleur, p.donker, k, n, celPx) {
+        val d = duo(kleur)
+        val zwart = if (p.donker) .2f else .12f
+        Brush.horizontalGradient(listOf(lerp(d.a, Color.Black, zwart), lerp(lerp(d.a, d.b, .6f), Color.Black, zwart + .04f)), -k * celPx, (n - k) * celPx)
+    }
+    Box(
+        modifier.fillMaxWidth().height(hoog).padding(start = if (l > 0.dp) 1.5.dp else 0.dp, end = if (r > 0.dp) 1.5.dp else 0.dp)
+            .clip(RoundedCornerShape(l, r, r, l)).background(vul),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Tekst(a.naam, letter, Color.White, FontWeight.SemiBold, Modifier.wrapContentWidth(Alignment.Start, unbounded = true).offset(x = 5.dp - cel * k).width(cel * n - 10.dp), regels = 1, regel = 1.1f, vast = true)
+    }
+}
+
+/** Een losse afspraak in de maand, of de balk die je aan het verslepen bent. */
+@Composable
+private fun Maandchip(a: Afspraak, kleur: Color, modifier: Modifier, tijd: Boolean = false) {
+    val p = LocalPalet.current
+    Box(
+        modifier.fillMaxWidth().height(19.dp).padding(start = 1.5.dp, end = 1.5.dp, bottom = 2.dp)
+            .background(p.bg, RoundedCornerShape(5.dp)).background(kleur.copy(alpha = if (p.donker) .42f else .2f), RoundedCornerShape(5.dp)).padding(horizontal = 4.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
         androidx.compose.foundation.text.BasicText(if (tijd && !a.heleDag) "${a.begin.hm()}  ${a.naam}" else a.naam, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Clip,
-            style = stijl(11, Color.White, FontWeight.SemiBold, regel = 1.1f).let { it.copy(fontSize = it.fontSize / LocalDensity.current.fontScale) })
+            style = stijl(11, p.tekst, FontWeight.SemiBold, regel = 1.1f).let { it.copy(fontSize = it.fontSize / LocalDensity.current.fontScale) })
     }
 }

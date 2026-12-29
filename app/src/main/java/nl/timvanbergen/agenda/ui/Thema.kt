@@ -12,53 +12,55 @@ import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import nl.timvanbergen.agenda.R
 
-/** Rustig voor tekst, smal en vet voor datums en tijden. */
+/** Google Sans Flex: strak voor tekst, met ronde hoeken voor koppen en getallen. */
 object Letters {
     @OptIn(ExperimentalTextApi::class)
-    val ui = FontFamily(listOf(400, 500, 600, 700).map {
-        Font(R.font.instrument_sans, FontWeight(it), variationSettings = FontVariation.Settings(FontVariation.weight(it)))
+    private fun familie(rond: Float) = FontFamily(listOf(400, 500, 600, 700, 800).map {
+        Font(R.font.google_sans_flex, FontWeight(it), variationSettings = FontVariation.Settings(FontVariation.weight(it), FontVariation.Setting("ROND", rond)))
     })
-    val groot = FontFamily(Font(R.font.barlow_condensed_bold, FontWeight.Bold))
+    val ui = familie(0f)
+    val groot = familie(100f)
 }
 
+// De vlakken en grijstinten van Dartscheme.
 private val Licht = Palet(
     donker = false,
-    bg = Color(0xFFFFFFFF),
-    vlak = Color(0xFFF4F4F2),
-    vlak2 = Color(0xFFFFFFFF),
-    tekst = Color(0xFF0B0D10),
-    tekst2 = Color(0xFF33373D),
-    stil = Color(0xFF6B6F76),
-    lijn = Color(0x140B0D10),
-    chip = Color(0x0D0B0D10),
-    accent = Color(0xFF0094E8),
-    accentInkt = Color(0xFF0076BA),
-    accentZacht = Color(0x1F0094E8),
-    inkt = Color(0xFF0B0D10),
+    bg = Color(0xFFF2F2F7),
+    vlak = Color(0xFFFFFFFF),
+    blad = Color(0xFFF2F2F7),
+    tekst = Color(0xFF000000),
+    tekst2 = Color(0xFF2C2C2E),
+    stil = Color(0xFF6C6C70),
+    lijn = Color(0x1F3C3C43),
+    chip = Color(0x14787880),
+    accent = Color(0xFF007AFF),
+    accentInkt = Color(0xFF0068D9),
+    accentZacht = Color(0x1F007AFF),
+    inkt = Color(0xFF000000),
     opInkt = Color.White,
-    gevaar = Color(0xFFC02626),
-    ok = Color(0xFF1F9D61),
-    waarschuwing = Color(0xFFB4640F),
+    gevaar = Color(0xFFD70015),
+    ok = Color(0xFF248A3D),
+    waarschuwing = Color(0xFFB25000),
 )
 
 private val Donker = Palet(
     donker = true,
-    bg = Color(0xFF111316),
-    vlak = Color(0xFF1A1C20),
-    vlak2 = Color(0xFF22252A),
-    tekst = Color(0xFFF2F3F5),
-    tekst2 = Color(0xFFC4C8CF),
-    stil = Color(0xFF8C929B),
-    lijn = Color(0x14FFFFFF),
-    chip = Color(0x12FFFFFF),
-    accent = Color(0xFF39C6FF),
-    accentInkt = Color(0xFF7FDBFF),
-    accentZacht = Color(0x2439C6FF),
-    inkt = Color(0xFFF2F3F5),
-    opInkt = Color(0xFF0B0D10),
-    gevaar = Color(0xFFFF8A8A),
-    ok = Color(0xFF4CC38A),
-    waarschuwing = Color(0xFFF0A45A),
+    bg = Color(0xFF000000),
+    vlak = Color(0xFF1C1C1E),
+    blad = Color(0xFF0E0E10),
+    tekst = Color(0xFFFFFFFF),
+    tekst2 = Color(0xFFD1D1D6),
+    stil = Color(0xFF98989F),
+    lijn = Color(0x33545458),
+    chip = Color(0x33787880),
+    accent = Color(0xFF0A84FF),
+    accentInkt = Color(0xFF5EB0FF),
+    accentZacht = Color(0x330A84FF),
+    inkt = Color(0xFFFFFFFF),
+    opInkt = Color(0xFF000000),
+    gevaar = Color(0xFFFF6961),
+    ok = Color(0xFF30D158),
+    waarschuwing = Color(0xFFFFB340),
 )
 
 @Composable

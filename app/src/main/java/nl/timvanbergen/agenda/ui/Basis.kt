@@ -46,7 +46,8 @@ class Palet(
     val donker: Boolean,
     val bg: Color,
     val vlak: Color,
-    val vlak2: Color,
+    /** Achtergrond van een paneel dat over het scherm schuift. */
+    val blad: Color,
     val tekst: Color,
     val tekst2: Color,
     val stil: Color,
@@ -99,7 +100,9 @@ fun stijl(
     spatie: TextUnit = TextUnit.Unspecified,
     uitlijnen: TextAlign = TextAlign.Unspecified,
     streep: TextDecoration? = null,
+    tabel: Boolean = false,
 ) = TextStyle(
+    fontFeatureSettings = if (tabel) "tnum" else null,
     color = kleur,
     fontSize = maat.sp,
     fontWeight = dikte,
@@ -126,16 +129,18 @@ fun Tekst(
     spatie: TextUnit = TextUnit.Unspecified,
     /** Niet meegroeien met de lettergrootte van het toestel, voor vakken met een vaste maat. */
     vast: Boolean = false,
+    /** Cijfers even breed, zodat tijden onder elkaar uitlijnen. */
+    tabel: Boolean = false,
 ) {
-    var s = stijl(maat, kleur, dikte, letters, regel, spatie, uitlijnen, streep)
+    var s = stijl(maat, kleur, dikte, letters, regel, spatie, uitlijnen, streep, tabel)
     if (vast) s = s.copy(fontSize = (maat / LocalDensity.current.fontScale).sp)
     BasicText(tekst, modifier, s, maxLines = regels, overflow = TextOverflow.Ellipsis)
 }
 
-/** Klein tussenkopje in hoofdletters. */
+/** Klein tussenkopje. */
 @Composable
 fun Kopje(tekst: String, modifier: Modifier = Modifier) =
-    Tekst(tekst.uppercase(), 12, LocalPalet.current.stil, FontWeight.Bold, modifier, spatie = .08.em)
+    Tekst(tekst, 14, LocalPalet.current.stil, FontWeight.SemiBold, modifier)
 
 // ---------- Iconen ----------
 

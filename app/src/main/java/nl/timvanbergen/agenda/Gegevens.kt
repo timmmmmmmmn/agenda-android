@@ -110,6 +110,29 @@ fun indelen(afspraken: List<Afspraak>, dag: LocalDate): List<Blok> {
     return blokken
 }
 
+/** Loopt over meer dagen (of duurt de hele dag) en hoort dus als balk bovenaan. */
+val Afspraak.balk get() = heleDag || eind > begin.toLocalDate().plusDays(1).atStartOfDay()
+
+/**
+ * Per dag van een week wat er onder elkaar staat. Balken houden de hele week dezelfde regel,
+ * zodat ze doorlopen; null is een lege plek ertussen. Losse afspraken vullen de gaten op.
+ */
+fun weekbanen(lijst: List<Afspraak>, begin: LocalDate): List<List<Afspraak?>> {
+    val dagen = List(7) { ArrayList<Afspraak?>() }
+    for (a in lijst.filter { it.balk }.sortedWith(compareBy({ it.begin }, { -ChronoUnit.HOURS.between(it.begin, it.eind) }))) {
+        val op = (0..6).filter { a.op(begin.plusDays(it.toLong())) }
+        if (op.isEmpty()) continue
+        var baan = 0
+        while (op.any { dagen[it].getOrNull(baan) != null }) baan++
+        op.forEach { d -> while (dagen[d].size <= baan) dagen[d] += null; dagen[d][baan] = a }
+    }
+    for (a in lijst.filter { !it.balk }.sortedBy { it.begin }) for (d in 0..6) if (a.op(begin.plusDays(d.toLong()))) {
+        val gat = dagen[d].indexOf(null)
+        if (gat >= 0) dagen[d][gat] = a else dagen[d] += a
+    }
+    return dagen
+}
+
 // ---------- Herhalen ----------
 
 val WEEKDAGEN = listOf("MO", "TU", "WE", "TH", "FR", "SA", "SU")
