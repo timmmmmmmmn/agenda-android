@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Alleen in testversies: praten met een server op de eigen computer (http) -->
+    <application android:usesCleartextTraffic="true" />
+</manifest>

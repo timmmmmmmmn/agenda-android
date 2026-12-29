@@ -19,7 +19,7 @@ object Notify {
         AgendaSync.createChannels(context)
         val open = PendingIntent.getActivity(
             context, 0,
-            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            Intent(context, Venster::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         val notification = Notification.Builder(context, channel)
@@ -61,6 +61,7 @@ class SyncReceiver : BroadcastReceiver() {
         val pending = goAsync()
         Thread {
             try {
+                Dagicoon.werkBij(context.applicationContext)
                 AgendaSync.run(context.applicationContext)
                 AgendaWidget.refresh(context.applicationContext)
             } finally {

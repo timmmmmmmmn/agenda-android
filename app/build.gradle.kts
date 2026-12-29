@@ -2,6 +2,7 @@ import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.compose)
 }
 
 // Ondertekening: op GitHub uit de geheime instellingen, lokaal uit
@@ -27,6 +28,7 @@ android {
         targetSdk = 37
         versionCode = buildNumber
         versionName = "1.0.$buildNumber"
+        buildConfigField("String", "SERVER", "\"https://agenda.timvanbergen.nl\"")
     }
 
     signingConfigs {
@@ -38,20 +40,36 @@ android {
         }
     }
 
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
+
     buildTypes {
+        // Om tegen een eigen server te testen: ./gradlew assembleDebug -Pserver=http://localhost:8788
+        debug {
+            providers.gradleProperty("server").orNull?.let { buildConfigField("String", "SERVER", "\"$it\"") }
+        }
         release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
             signingConfig = signingConfigs.getByName("release")
         }
     }
 
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_11
-        targetCompatibility = JavaVersion.VERSION_11
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
     }
 }
 
 dependencies {
     implementation(libs.androidx.core.ktx)
-    implementation(libs.androidx.activity)
     implementation(libs.androidx.customview)
+    implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.compose.foundation)
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.profileinstaller)
+    implementation(libs.kotlinx.coroutines.android)
 }

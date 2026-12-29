@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:pathData="M42 30H66a11 11 0 0 1 11 11V67a11 11 0 0 1 -11 11H42a11 11 0 0 1 -11 -11V41a11 11 0 0 1 11 -11z" android:fillColor="#FFFFFF" />
+    <path android:pathData="M42 30H66a11 11 0 0 1 11 11V44.6H31V41a11 11 0 0 1 11 -11z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="54" android:startY="18" android:endX="54" android:endY="90" android:startColor="#E0262D" android:endColor="#B3141B" />
+        </aapt:attr>
+    </path>
+    <path android:pathData="M44.95 72.66V56.83Q44.63 57.26 44.19 57.67Q43.38 58.45 42.29 58.99Q41.2 59.53 39.87 59.79V55.43Q40.94 55.29 42.1 54.72Q43.26 54.15 44.21 53.35Q45.15 52.55 45.56 51.74H49.31V72.66ZM59.36 72.95Q57.09 72.95 55.51 72.12Q53.93 71.29 53.03 69.83Q52.13 68.36 51.89 66.44H56.34Q56.48 67.98 57.27 68.75Q58.05 69.52 59.51 69.52Q60.55 69.52 61.26 69.1Q61.98 68.68 62.4 67.79Q62.82 66.91 63.02 65.48Q63.17 64.29 63.2 62.66Q62.38 63.62 61.22 64.15Q59.97 64.7 58.37 64.7Q56.37 64.7 54.84 63.87Q53.32 63.04 52.45 61.58Q51.57 60.11 51.57 58.19Q51.57 56.16 52.56 54.65Q53.55 53.14 55.32 52.29Q57.09 51.45 59.45 51.45Q63.63 51.45 65.88 54.14Q68.13 56.83 68.13 61.91Q68.13 65.34 67.1 67.82Q66.07 70.31 64.11 71.63Q62.15 72.95 59.36 72.95ZM59.85 61.33Q61.48 61.33 62.29 60.46Q63.11 59.59 63.11 58.25Q63.11 57.32 62.75 56.55Q62.38 55.78 61.66 55.33Q60.93 54.88 59.85 54.88Q58.26 54.88 57.38 55.82Q56.51 56.77 56.51 58.13Q56.51 59.5 57.38 60.41Q58.26 61.33 59.85 61.33Z" android:fillColor="#14141C" />
+    <path android:pathData="M43 26.2H43a1.9 1.9 0 0 1 1.9 1.9V33.9a1.9 1.9 0 0 1 -1.9 1.9H43a1.9 1.9 0 0 1 -1.9 -1.9V28.1a1.9 1.9 0 0 1 1.9 -1.9zM65 26.2H65a1.9 1.9 0 0 1 1.9 1.9V33.9a1.9 1.9 0 0 1 -1.9 1.9H65a1.9 1.9 0 0 1 -1.9 -1.9V28.1a1.9 1.9 0 0 1 1.9 -1.9z" android:fillColor="#FFFFFF" />
+</vector>

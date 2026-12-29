@@ -16,12 +16,11 @@ import nl.timvanbergen.agenda.glass.render.GlassRenderer
 import nl.timvanbergen.agenda.glass.render.GlassSurfaceState
 import kotlin.math.min
 
-/** Het glazen menu: groeit uit een plek op het scherm, bijvoorbeeld een knop in de webpagina. */
+/** Het glazen menu: groeit uit een plek op het scherm, bijvoorbeeld een knop. */
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 class GlassMenu(root: ViewGroup) {
   private val anchor = GlassMenuAnchor(root.resources)
   private val overlay = GlassMenuOverlay(root.context, root).also { it.anchor = anchor }
-  private val bar = GlassBar(overlay, root.resources).also { overlay.bar = it }
 
   init {
     root.addView(overlay, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -36,21 +35,17 @@ class GlassMenu(root: ViewGroup) {
     overlay.open(anchor)
   }
 
+  fun dismiss() = overlay.requestClose()
+
   /** Andere rijen of kleuren terwijl het menu open staat (een vinkje dat omgaat, ander thema). */
   fun refresh(items: List<GlassMenuItemRecord>, dark: Boolean) {
     anchor.items = items
     anchor.dark = dark
     overlay.refreshItems()
   }
-
-  fun setBar(pill: RectF, add: RectF, tabs: List<GlassBar.Tab>, active: String, dark: Boolean, visible: Boolean, onTap: (String) -> Unit) {
-    bar.update(pill, add, tabs, active, dark, visible, onTap)
-  }
-
-  fun hideBar() = bar.hide()
 }
 
-/** Een stuk glas of de plek waar een menu vandaan komt. De knop zelf kan in de pagina staan. */
+/** Een stuk glas of de plek waar een menu vandaan komt. */
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 internal class GlassMenuAnchor(resources: Resources) {
   private val density = resources.displayMetrics.density

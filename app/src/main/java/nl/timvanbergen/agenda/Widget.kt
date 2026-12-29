@@ -8,12 +8,9 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
-import android.webkit.CookieManager
 import android.widget.RemoteViews
 import android.widget.RemoteViewsService
 import org.json.JSONArray
-import java.net.HttpURLConnection
-import java.net.URL
 import java.net.URLEncoder
 import java.time.Instant
 import java.time.LocalDate
@@ -35,6 +32,12 @@ class AgendaWidget : AppWidgetProvider() {
     companion object {
         private val NL = Locale.forLanguageTag("nl-NL")
 
+        /** Na uitloggen: niets van het vorige account laten staan. */
+        fun forget(context: Context) {
+            context.getSharedPreferences("agenda-widget", Context.MODE_PRIVATE).edit().clear().apply()
+            refresh(context)
+        }
+
         /** Na een sync of wijziging in de app: de widgets opnieuw laten laden. */
         fun refresh(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
@@ -46,7 +49,7 @@ class AgendaWidget : AppWidgetProvider() {
 
         private fun open(context: Context, uri: String, code: Int, mutable: Boolean = false): PendingIntent = PendingIntent.getActivity(
             context, code,
-            Intent(context, MainActivity::class.java).setData(Uri.parse(uri)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            Intent(context, Venster::class.java).setData(Uri.parse(uri)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_UPDATE_CURRENT or (if (mutable) PendingIntent.FLAG_MUTABLE else PendingIntent.FLAG_IMMUTABLE)
         )
 
@@ -100,27 +103,15 @@ private class WidgetRows(private val context: Context) : RemoteViewsService.Remo
         rows = build(JSONArray(events), JSONArray(cals))
     }
 
-    private fun get(url: String, cookie: String): String? {
-        val conn = URL(url).openConnection() as HttpURLConnection
-        return try {
-            conn.connectTimeout = 10_000
-            conn.readTimeout = 15_000
-            conn.setRequestProperty("Cookie", cookie)
-            if (conn.responseCode != 200) null else conn.inputStream.bufferedReader().use { it.readText() }
-        } catch (_: Exception) {
-            null
-        } finally {
-            conn.disconnect()
-        }
-    }
+    private fun get(path: String): String? = runCatching { Server.vraagNu(context, path)?.toString() }.getOrNull()
 
     private fun load(): Pair<String, String>? {
-        val cookie = CookieManager.getInstance().getCookie(BASE) ?: return null
+        if (Sessie.cookie(context) == null) return null
         val from = LocalDate.now().atStartOfDay(zone).toInstant()
         val to = from.plusSeconds(15L * 86400)
         val q = "from=${URLEncoder.encode(from.toString(), "UTF-8")}&to=${URLEncoder.encode(to.toString(), "UTF-8")}"
-        val events = get("$BASE/api/events?$q", cookie) ?: return null
-        val cals = get("$BASE/api/calendars", cookie) ?: return null
+        val events = get("events?$q") ?: return null
+        val cals = get("calendars") ?: return null
         return events to cals
     }
 
@@ -190,9 +181,5 @@ private class WidgetRows(private val context: Context) : RemoteViewsService.Remo
             setInt(R.id.widget_row_bar, "setColorFilter", r.color)
             setOnClickFillInIntent(R.id.widget_row, Intent().setData(Uri.parse(r.open)))
         }
-    }
-
-    private companion object {
-        const val BASE = "https://agenda.timvanbergen.nl"
     }
 }

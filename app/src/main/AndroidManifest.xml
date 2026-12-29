@@ -20,16 +20,207 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Agenda">
         <activity
-            android:name=".MainActivity"
+            android:name=".Venster"
             android:exported="true"
             android:launchMode="singleTask"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|density|uiMode|fontScale"
             android:windowSoftInputMode="adjustResize">
+        </activity>
+
+        <!-- De ingangen op het startscherm: het gewone icoon en één per dag van de maand (zie Dagicoon.kt).
+             ".MainActivity" heette vroeger het venster zelf; zo blijft een bestaand icoon na de update werken. -->
+        <activity-alias android:name=".MainActivity" android:targetActivity=".Venster" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
+        </activity-alias>
+        <activity-alias android:name=".Dag1" android:targetActivity=".Venster" android:exported="true" android:enabled="false" android:icon="@mipmap/ic_dag_1" android:roundIcon="@mipmap/ic_dag_1">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Dag2" android:targetActivity=".Venster" android:exported="true" android:enabled="false" android:icon="@mipmap/ic_dag_2" android:roundIcon="@mipmap/ic_dag_2">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Dag3" android:targetActivity=".Venster" android:exported="true" android:enabled="false" android:icon="@mipmap/ic_dag_3" android:roundIcon="@mipmap/ic_dag_3">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Dag4" android:targetActivity=".Venster" android:exported="true" android:enabled="false" android:icon="@mipmap/ic_dag_4" android:roundIcon="@mipmap/ic_dag_4">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Dag5" android:targetActivity=".Venster" android:exported="true" android:enabled="false" android:icon="@mipmap/ic_dag_5" android:roundIcon="@mipmap/ic_dag_5">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Dag6" android:targetActivity=".Venster" android:exported="true" android:enabled="false" android:icon="@mipmap/ic_dag_6" android:roundIcon="@mipmap/ic_dag_6">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Dag7" android:targetActivity=".Venster" android:exported="true" android:enabled="false" android:icon="@mipmap/ic_dag_7" android:roundIcon="@mipmap/ic_dag_7">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Dag8" android:targetActivity=".Venster" android:exported="true" android:enabled="false" android:icon="@mipmap/ic_dag_8" android:roundIcon="@mipmap/ic_dag_8">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Dag9" android:targetActivity=".Venster" android:exported="true" android:enabled="false" android:icon="@mipmap/ic_dag_9" android:roundIcon="@mipmap/ic_dag_9">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Dag10" android:targetActivity=".Venster" android:exported="true" android:enabled="false" android:icon="@mipmap/ic_dag_10" android:roundIcon="@mipmap/ic_dag_10">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Dag11" android:targetActivity=".Venster" android:exported="true" android:enabled="false" android:icon="@mipmap/ic_dag_11" android:roundIcon="@mipmap/ic_dag_11">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Dag12" android:targetActivity=".Venster" android:exported="true" android:enabled="false" android:icon="@mipmap/ic_dag_12" android:roundIcon="@mipmap/ic_dag_12">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Dag13" android:targetActivity=".Venster" android:exported="true" android:enabled="false" android:icon="@mipmap/ic_dag_13" android:roundIcon="@mipmap/ic_dag_13">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Dag14" android:targetActivity=".Venster" android:exported="true" android:enabled="false" android:icon="@mipmap/ic_dag_14" android:roundIcon="@mipmap/ic_dag_14">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Dag15" android:targetActivity=".Venster" android:exported="true" android:enabled="false" android:icon="@mipmap/ic_dag_15" android:roundIcon="@mipmap/ic_dag_15">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Dag16" android:targetActivity=".Venster" android:exported="true" android:enabled="false" android:icon="@mipmap/ic_dag_16" android:roundIcon="@mipmap/ic_dag_16">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Dag17" android:targetActivity=".Venster" android:exported="true" android:enabled="false" android:icon="@mipmap/ic_dag_17" android:roundIcon="@mipmap/ic_dag_17">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Dag18" android:targetActivity=".Venster" android:exported="true" android:enabled="false" android:icon="@mipmap/ic_dag_18" android:roundIcon="@mipmap/ic_dag_18">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Dag19" android:targetActivity=".Venster" android:exported="true" android:enabled="false" android:icon="@mipmap/ic_dag_19" android:roundIcon="@mipmap/ic_dag_19">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Dag20" android:targetActivity=".Venster" android:exported="true" android:enabled="false" android:icon="@mipmap/ic_dag_20" android:roundIcon="@mipmap/ic_dag_20">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Dag21" android:targetActivity=".Venster" android:exported="true" android:enabled="false" android:icon="@mipmap/ic_dag_21" android:roundIcon="@mipmap/ic_dag_21">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Dag22" android:targetActivity=".Venster" android:exported="true" android:enabled="false" android:icon="@mipmap/ic_dag_22" android:roundIcon="@mipmap/ic_dag_22">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Dag23" android:targetActivity=".Venster" android:exported="true" android:enabled="false" android:icon="@mipmap/ic_dag_23" android:roundIcon="@mipmap/ic_dag_23">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Dag24" android:targetActivity=".Venster" android:exported="true" android:enabled="false" android:icon="@mipmap/ic_dag_24" android:roundIcon="@mipmap/ic_dag_24">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Dag25" android:targetActivity=".Venster" android:exported="true" android:enabled="false" android:icon="@mipmap/ic_dag_25" android:roundIcon="@mipmap/ic_dag_25">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Dag26" android:targetActivity=".Venster" android:exported="true" android:enabled="false" android:icon="@mipmap/ic_dag_26" android:roundIcon="@mipmap/ic_dag_26">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Dag27" android:targetActivity=".Venster" android:exported="true" android:enabled="false" android:icon="@mipmap/ic_dag_27" android:roundIcon="@mipmap/ic_dag_27">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Dag28" android:targetActivity=".Venster" android:exported="true" android:enabled="false" android:icon="@mipmap/ic_dag_28" android:roundIcon="@mipmap/ic_dag_28">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Dag29" android:targetActivity=".Venster" android:exported="true" android:enabled="false" android:icon="@mipmap/ic_dag_29" android:roundIcon="@mipmap/ic_dag_29">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Dag30" android:targetActivity=".Venster" android:exported="true" android:enabled="false" android:icon="@mipmap/ic_dag_30" android:roundIcon="@mipmap/ic_dag_30">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Dag31" android:targetActivity=".Venster" android:exported="true" android:enabled="false" android:icon="@mipmap/ic_dag_31" android:roundIcon="@mipmap/ic_dag_31">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
 
         <receiver android:name=".AgendaWidget" android:exported="false" android:label="Agenda">
             <intent-filter>
@@ -49,6 +240,8 @@
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
             </intent-filter>
         </receiver>
     </application>

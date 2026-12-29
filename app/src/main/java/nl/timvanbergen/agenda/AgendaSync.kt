@@ -9,10 +9,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
-import android.webkit.CookieManager
 import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -24,7 +21,6 @@ import java.util.Locale
  */
 object AgendaSync {
 
-    private const val FEED = "https://agenda.timvanbergen.nl/api/feed"
     private const val PREFS = "agenda-sync"
     const val CHANNEL_REMINDERS = "herinneringen"
     const val CHANNEL_CHANGES = "wijzigingen"
@@ -65,11 +61,11 @@ object AgendaSync {
     /** Blokkeert (netwerk); altijd vanaf een achtergrondthread aanroepen. */
     fun run(context: Context) = synchronized(lock) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val cookie = CookieManager.getInstance().getCookie(FEED) ?: return
+        if (Sessie.cookie(context) == null) return
         val since = prefs.getLong("since", 0L)
 
         val feed = try {
-            fetch("$FEED?since=${if (since > 0) since else System.currentTimeMillis()}", cookie)
+            Server.vraagNu(context, "feed?since=${if (since > 0) since else System.currentTimeMillis()}") as? JSONObject
         } catch (_: Exception) {
             return
         } ?: return
@@ -78,20 +74,6 @@ object AgendaSync {
         scheduleReminders(context, feed)
         if (since > 0) notifyChanges(context, feed)
         prefs.edit().putLong("since", feed.optLong("now", System.currentTimeMillis())).apply()
-    }
-
-    private fun fetch(url: String, cookie: String): JSONObject? {
-        val conn = URL(url).openConnection() as HttpURLConnection
-        return try {
-            conn.connectTimeout = 10_000
-            conn.readTimeout = 15_000
-            conn.setRequestProperty("Cookie", cookie)
-            conn.setRequestProperty("Accept", "application/json")
-            if (conn.responseCode != 200) null
-            else JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
-        } finally {
-            conn.disconnect()
-        }
     }
 
     // ---------- Herinneringen ----------
@@ -149,6 +131,14 @@ object AgendaSync {
                 title = "$who heeft een afspraak $action",
                 text = if (calendar.isNotEmpty()) "$title · $calendar" else title
             )
+        }
+    }
+
+    /** Na uitloggen: geen herinneringen meer van dit account. */
+    fun forget(context: Context) {
+        synchronized(lock) {
+            scheduleReminders(context, JSONObject())
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()
         }
     }
 

@@ -33,7 +33,7 @@ object Updater {
     private var waitingForPermission: Release? = null
 
     fun currentCode(context: Context): Long =
-        context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode
+        androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(context.packageManager.getPackageInfo(context.packageName, 0))
 
     fun currentName(context: Context): String =
         context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: ""
