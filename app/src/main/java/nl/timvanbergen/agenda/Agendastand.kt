@@ -195,6 +195,7 @@ class Agendastand(app: Application) : AndroidViewModel(app) {
     fun wisselKalender(id: String) {
         verborgen = if (id in verborgen) verborgen - id else verborgen + id
         prefs.edit().putStringSet("verborgen", verborgen).apply()
+        VolgendeWidget.teken(getApplication<Application>())
     }
 
     fun zetBreed(b: Boolean) {

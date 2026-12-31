@@ -1,4 +1,5 @@
 <resources>
     <string name="app_name">Agenda</string>
     <string name="widget_description">Je afspraken van vandaag en de komende twee weken</string>
+    <string name="volgende_description">Klein · je volgende afspraak</string>
 </resources>

@@ -34,12 +34,13 @@ class AgendaWidget : AppWidgetProvider() {
 
         /** Na uitloggen: niets van het vorige account laten staan. */
         fun forget(context: Context) {
-            context.getSharedPreferences("agenda-widget", Context.MODE_PRIVATE).edit().clear().apply()
+            Widgetgegevens.wis(context)
             refresh(context)
         }
 
-        /** Na een sync of wijziging in de app: de widgets opnieuw laten laden. */
+        /** Na een sync of wijziging in de app: de widgets opnieuw laten laden. Blokkeert (netwerk). */
         fun refresh(context: Context) {
+            VolgendeWidget.ververs(context)
             val manager = AppWidgetManager.getInstance(context)
             val ids = manager.getAppWidgetIds(ComponentName(context, AgendaWidget::class.java))
             if (ids.isEmpty()) return
@@ -73,6 +74,31 @@ class AgendaWidget : AppWidgetProvider() {
     }
 }
 
+/** De afspraken van de komende twee weken, bewaard zodat de widgets ook zonder verbinding iets laten zien. */
+internal object Widgetgegevens {
+    private fun prefs(context: Context) = context.getSharedPreferences("agenda-widget", Context.MODE_PRIVATE)
+
+    fun wis(context: Context) = prefs(context).edit().clear().apply()
+
+    /** Blokkeert (netwerk). Lukt het niet, dan blijft staan wat er was. */
+    fun haal(context: Context) {
+        val cookie = Sessie.cookie(context) ?: return
+        val from = LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant()
+        val to = from.plusSeconds(15L * 86400)
+        fun get(path: String) = runCatching { Server.vraagNu(context, path)?.toString() }.getOrNull()
+        val events = get("events?from=${URLEncoder.encode(from.toString(), "UTF-8")}&to=${URLEncoder.encode(to.toString(), "UTF-8")}") ?: return
+        val cals = get("calendars") ?: return
+        // Ondertussen uitgelogd: niets van dat account meer bewaren.
+        if (Sessie.cookie(context) != cookie) return
+        prefs(context).edit().putString("events", events).putString("cals", cals).apply()
+    }
+
+    fun lees(context: Context): Pair<JSONArray, JSONArray>? {
+        val events = prefs(context).getString("events", null) ?: return null
+        return JSONArray(events) to JSONArray(prefs(context).getString("cals", null) ?: "[]")
+    }
+}
+
 class WidgetService : RemoteViewsService() {
     override fun onGetViewFactory(intent: Intent): RemoteViewsFactory = WidgetRows(applicationContext)
 }
@@ -95,24 +121,9 @@ private class WidgetRows(private val context: Context) : RemoteViewsService.Remo
     override fun getLoadingView(): RemoteViews? = null
 
     override fun onDataSetChanged() {
-        val prefs = context.getSharedPreferences("agenda-widget", Context.MODE_PRIVATE)
-        val fresh = load()
-        if (fresh != null) prefs.edit().putString("events", fresh.first).putString("cals", fresh.second).apply()
-        val events = prefs.getString("events", null) ?: return run { rows = emptyList() }
-        val cals = prefs.getString("cals", null) ?: "[]"
-        rows = build(JSONArray(events), JSONArray(cals))
-    }
-
-    private fun get(path: String): String? = runCatching { Server.vraagNu(context, path)?.toString() }.getOrNull()
-
-    private fun load(): Pair<String, String>? {
-        if (Sessie.cookie(context) == null) return null
-        val from = LocalDate.now().atStartOfDay(zone).toInstant()
-        val to = from.plusSeconds(15L * 86400)
-        val q = "from=${URLEncoder.encode(from.toString(), "UTF-8")}&to=${URLEncoder.encode(to.toString(), "UTF-8")}"
-        val events = get("events?$q") ?: return null
-        val cals = get("calendars") ?: return null
-        return events to cals
+        Widgetgegevens.haal(context)
+        val (events, cals) = Widgetgegevens.lees(context) ?: return run { rows = emptyList() }
+        rows = build(events, cals)
     }
 
     private fun build(events: JSONArray, cals: JSONArray): List<Row> {

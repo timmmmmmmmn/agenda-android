@@ -7,7 +7,7 @@ dezelfde server als de website.
 - Planning, dag, week en maand; afspraken slepen, herhalen, delen en zoeken
 - Tik in het rooster voor een nieuwe afspraak, of typ "Kapper morgen 14:30"
 - Op tablets en breed scherm staan planning en agenda naast elkaar
-- Widget, herinneringen op de minuut en automatische updates
+- Widgets (lijst, en een pil met je volgende afspraak), herinneringen op de minuut en automatische updates
 - Het app-icoon toont de datum van vandaag (uit te zetten bij Instellingen → Weergave)
 
 ## Downloaden
