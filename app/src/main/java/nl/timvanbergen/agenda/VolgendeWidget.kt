@@ -54,6 +54,9 @@ class VolgendeWidget : AppWidgetProvider() {
     companion object {
         private const val OPNIEUW = "nl.timvanbergen.agenda.VOLGENDE"
 
+        /** Gemeten op een Samsung van 384 dp breed: 65,7 dp werd 154 px, en de eigen pillen zijn 185 px. */
+        private const val SAMSUNG = 1.2f
+
         private fun ids(context: Context) =
             AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, VolgendeWidget::class.java))
 
@@ -96,12 +99,14 @@ class VolgendeWidget : AppWidgetProvider() {
                 val o = manager.getAppWidgetOptions(id)
                 val breed = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0).let { if (it > 0) it else 160 }
                 // Zo hoog als de pillen van One UI (en dus als een icoon): die groeien mee met de schermbreedte.
-                val hoog = (context.resources.configuration.smallestScreenWidthDp * .171f).coerceIn(54f, 80f)
+                // Het startscherm van Samsung tekent widgets van anderen op 5/6 van hun maat; dat rekenen we terug.
+                val samsung = Build.MANUFACTURER.equals("samsung", true)
+                val hoog = (context.resources.configuration.smallestScreenWidthDp * .171f).coerceIn(54f, 80f) * if (samsung) SAMSUNG else 1f
                 // Is de widget breder gemaakt, dan past de plek er ook bij.
                 val plek = a?.locatie?.lineSequence()?.first()?.trim().orEmpty()
                 manager.updateAppWidget(id, RemoteViews(context.packageName, R.layout.volgende).apply {
                     // One UI laat om zijn eigen widgets iets meer ruimte dan wij krijgen.
-                    if (Build.MANUFACTURER.equals("samsung", true)) (6.75f * context.resources.displayMetrics.density).toInt().let { setViewPadding(R.id.volgende_vak, it, 0, it, 0) }
+                    if (samsung) (6.75f * context.resources.displayMetrics.density).toInt().let { setViewPadding(R.id.volgende_vak, it, 0, it, 0) }
                     setImageViewBitmap(R.id.volgende_bg, gloed(breed, hoog.toInt(), kleuren))
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) setViewLayoutHeight(R.id.volgende_pil, hoog, TypedValue.COMPLEX_UNIT_DIP)
                     setTextViewText(R.id.volgende_titel, titel)
