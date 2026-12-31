@@ -95,11 +95,13 @@ class VolgendeWidget : AppWidgetProvider() {
             for (id in ids) {
                 val o = manager.getAppWidgetOptions(id)
                 val breed = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0).let { if (it > 0) it else 160 }
-                // Net zo hoog als de pillen van One UI (en dus als een icoon): bij 2 vakjes breed is dat breedte : 2,2, bij 4 : 4,9.
-                val hoog = (breed / if (breed < 230) 2.2f else 4.9f).coerceIn(58f, 66f)
+                // Zo hoog als de pillen van One UI (en dus als een icoon): die groeien mee met de schermbreedte.
+                val hoog = (context.resources.configuration.smallestScreenWidthDp * .171f).coerceIn(54f, 80f)
                 // Is de widget breder gemaakt, dan past de plek er ook bij.
                 val plek = a?.locatie?.lineSequence()?.first()?.trim().orEmpty()
                 manager.updateAppWidget(id, RemoteViews(context.packageName, R.layout.volgende).apply {
+                    // One UI laat om zijn eigen widgets iets meer ruimte dan wij krijgen.
+                    if (Build.MANUFACTURER.equals("samsung", true)) (6.75f * context.resources.displayMetrics.density).toInt().let { setViewPadding(R.id.volgende_vak, it, 0, it, 0) }
                     setImageViewBitmap(R.id.volgende_bg, gloed(breed, hoog.toInt(), kleuren))
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) setViewLayoutHeight(R.id.volgende_pil, hoog, TypedValue.COMPLEX_UNIT_DIP)
                     setTextViewText(R.id.volgende_titel, titel)

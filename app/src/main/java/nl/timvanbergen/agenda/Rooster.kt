@@ -269,7 +269,7 @@ private fun Uren(stand: Agendastand, dagen: List<LocalDate>, lijst: List<Afspraa
             withFrameNanos { }; withFrameNanos { }
             if (f.begin.toLocalDate() in dagen) scroll.animateScrollTo(((minuten(f.begin.toLocalDate(), f.begin) / 60f - 1.2f) * uurPx).roundToInt().coerceAtLeast(0))
         }
-        Column(Modifier.fillMaxSize().pointerInput(Unit) {
+        Column(Modifier.fillMaxSize().vervaag(scroll, onder = balkRuimte()).pointerInput(Unit) {
             // Met twee vingers de uren hoger of lager maken; wat ertussen zit blijft op zijn plek.
             awaitEachGesture {
                 awaitFirstDown(false, PointerEventPass.Initial)
@@ -450,7 +450,8 @@ private fun Maandblad(stand: Agendastand, maand: LocalDate) {
                 val getoond = if (dezeDag.size > passen) passen - 1 else dezeDag.size
                 return if (i < 0) null to false else if (i < getoond) dezeDag[i] to false else null to (dezeDag.size > passen && i == getoond)
             }
-            Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            val scroll = rememberScrollState()
+            Box(Modifier.fillMaxSize().vervaag(scroll, onder = balkRuimte()).verticalScroll(scroll)) {
                 Column(
                     Modifier.fillMaxWidth()
                         .pointerInput(maand, rijPx, passen) {

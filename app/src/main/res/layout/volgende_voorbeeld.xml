@@ -28,11 +28,12 @@
             <TextView
                 android:id="@+id/volgende_titel"
                 android:layout_width="match_parent"
-                android:layout_height="24sp"
-                android:autoSizeMaxTextSize="17sp"
-                android:autoSizeMinTextSize="13sp"
+                android:layout_height="21sp"
+                android:autoSizeMaxTextSize="15sp"
+                android:autoSizeMinTextSize="12sp"
                 android:autoSizeStepGranularity="1sp"
                 android:autoSizeTextType="uniform"
+                android:fontFamily="sec"
                 android:ellipsize="end"
                 android:gravity="center"
                 android:maxLines="1"
@@ -44,12 +45,13 @@
                 android:id="@+id/volgende_wanneer"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:fontFamily="sec"
                 android:ellipsize="end"
                 android:gravity="center"
                 android:maxLines="1"
                 android:text="Vandaag 18:30"
                 android:textColor="#D9FFFFFF"
-                android:textSize="13sp" />
+                android:textSize="12sp" />
         </LinearLayout>
     </FrameLayout>
 </FrameLayout>

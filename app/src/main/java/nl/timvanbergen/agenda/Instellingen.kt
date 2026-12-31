@@ -88,7 +88,7 @@ private fun Instellingen(stand: Agendastand) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val twee = maxWidth >= 760.dp
             Row(
-                Modifier.align(Alignment.TopCenter).widthIn(max = if (twee) 1100.dp else 640.dp).fillMaxWidth().verticalScroll(scroll)
+                Modifier.align(Alignment.TopCenter).widthIn(max = if (twee) 1100.dp else 640.dp).fillMaxWidth().vervaag(scroll).verticalScroll(scroll)
                     .padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 28.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {

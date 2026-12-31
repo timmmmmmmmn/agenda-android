@@ -341,7 +341,7 @@ fun Sterkte(ww: String) {
 
 // ---------- Paneel van onderen ----------
 
-/** Een paneel dat van onderen inschuift; omlaag vegen, ernaast tikken of terug sluit het. */
+/** Een paneel dat van onderen inschuift, of met [midden] als kaart midden in beeld komt; omlaag vegen, ernaast tikken of terug sluit het. */
 @Composable
 fun Paneel(
     open: Boolean,
@@ -352,6 +352,7 @@ fun Paneel(
     gloed: Duo? = null,
     /** Zonder sluier blijft het scherm erachter bruikbaar. */
     sluier: Boolean = true,
+    midden: Boolean = false,
     kop: (@Composable () -> Unit)? = null,
     voet: (@Composable () -> Unit)? = null,
     inhoud: @Composable ColumnScope.() -> Unit,
@@ -371,16 +372,25 @@ fun Paneel(
             Modifier.fillMaxSize().graphicsLayer { alpha = zicht.coerceIn(0f, 1f) * dim }.background(Color.Black.copy(alpha = .5f))
                 .clickable(remember { MutableInteractionSource() }, null, enabled = open, onClickLabel = "Sluiten") { sluit() }
         )
+        val vorm = if (midden) RoundedCornerShape(30.dp) else RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
         Column(
-            Modifier.align(Alignment.BottomCenter).statusBarsPadding().padding(top = 8.dp).widthIn(max = 640.dp).fillMaxWidth()
+            // De kaart in het midden schuift met het toetsenbord mee omhoog.
+            (if (midden) Modifier.fillMaxSize().safeDrawingPadding().padding(14.dp).wrapContentSize(Alignment.Center).widthIn(max = 520.dp)
+            else Modifier.align(Alignment.BottomCenter).statusBarsPadding().padding(top = 8.dp).widthIn(max = 640.dp)).fillMaxWidth()
                 .onSizeChanged { hoogte = it.height }
-                .graphicsLayer { translationY = (1f - zicht) * (if (hoogte == 0) 4000f else hoogte.toFloat()) + sleep.value }
-                .then(if (sluier) Modifier else Modifier.shadow(24.dp, RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)))
-                .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                .graphicsLayer {
+                    if (midden) {
+                        val z = zicht.coerceIn(0f, 1f)
+                        alpha = z; scaleX = .9f + .1f * zicht; scaleY = scaleX
+                        translationY = sleep.value
+                    } else translationY = (1f - zicht) * (if (hoogte == 0) 4000f else hoogte.toFloat()) + sleep.value
+                }
+                .then(if (sluier) Modifier else Modifier.shadow(24.dp, vorm))
+                .clip(vorm)
                 .background(vul)
                 .then(if (gloed != null) Modifier.hemel(gloed.a, gloed.b, 300.dp, donker) else Modifier)
                 .clickable(remember { MutableInteractionSource() }, null) { focus.clearFocus() }
-                .imePadding()
+                .then(if (midden) Modifier else Modifier.imePadding())
         ) {
             Box(
                 Modifier.fillMaxWidth().draggable(
@@ -389,12 +399,13 @@ fun Paneel(
                     onDragStopped = { v -> if (sleep.value > hoogte * .28f || v > 1400f) sluit() else sleep.animateTo(0f, spring(.8f, 500f)) },
                 ),
             ) {
-                Box(Modifier.align(Alignment.TopCenter).padding(top = 8.dp).size(38.dp, 5.dp).background(LocalPalet.current.stil.copy(alpha = .45f), CircleShape))
-                Box(Modifier.padding(start = 14.dp, end = 14.dp, top = if (kop == null) 24.dp else 20.dp, bottom = if (kop == null) 0.dp else 8.dp)) { kop?.invoke() }
+                if (!midden) Box(Modifier.align(Alignment.TopCenter).padding(top = 8.dp).size(38.dp, 5.dp).background(LocalPalet.current.stil.copy(alpha = .45f), CircleShape))
+                Box(Modifier.padding(start = 14.dp, end = 14.dp, top = if (midden) 14.dp else if (kop == null) 24.dp else 20.dp, bottom = if (kop == null) 0.dp else 8.dp)) { kop?.invoke() }
             }
+            val rol = rememberScrollState()
             Column(
-                Modifier.weight(1f, false).then(if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier)
-                    .padding(start = 16.dp, end = 16.dp, bottom = 18.dp).then(if (voet == null) Modifier.navigationBarsPadding() else Modifier),
+                Modifier.weight(1f, false).then(if (scroll) Modifier.vervaag(rol, boven = 28.dp).verticalScroll(rol) else Modifier)
+                    .padding(start = 16.dp, end = 16.dp, bottom = 18.dp).then(if (voet == null && !midden) Modifier.navigationBarsPadding() else Modifier),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 content = inhoud,
             )

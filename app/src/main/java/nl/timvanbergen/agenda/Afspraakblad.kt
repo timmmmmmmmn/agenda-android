@@ -78,6 +78,8 @@ fun Afspraakpaneel(stand: Agendastand) {
     Paneel(
         nu != null, { if (f?.kijken == false && f.id != null && f.geraakt.not()) f.kijken = true else stand.sluitFormulier() },
         gloed = duo(kleur), sluier = !(klein && rooster),
+        // Een bestaande afspraak komt midden in beeld; een nieuwe onderin, zodat je het rooster erboven blijft zien.
+        midden = f?.id != null,
         kop = { if (f != null) Bladkop(stand, f) },
     ) {
         if (f == null) return@Paneel

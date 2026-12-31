@@ -92,7 +92,7 @@ fun Planning(stand: Agendastand, lijst: LazyListState) {
     LaunchedEffect(lijst) {
         snapshotFlow { if (lijst.isScrollInProgress) nuRijen.getOrNull(lijst.firstVisibleItemIndex)?.dag else null }.distinctUntilChanged().collect { if (it != null) stand.kijkt(it) }
     }
-    LazyColumn(Modifier.fillMaxSize(), lijst, contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = balkRuimte())) {
+    LazyColumn(Modifier.fillMaxSize().vervaag(lijst, onder = balkRuimte()), lijst, contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = balkRuimte())) {
         items(rijen.size, { i -> when (val r = rijen[i]) { is PlanRij.Maand -> "m${r.dag}"; is PlanRij.Vandaag -> "nu"; is PlanRij.Dag -> "d${r.dag}" } }, { i -> rijen[i]::class }) { i ->
             when (val r = rijen[i]) {
                 is PlanRij.Maand -> Maandkop(r.dag, stand.vandaag, Modifier.animateItem())

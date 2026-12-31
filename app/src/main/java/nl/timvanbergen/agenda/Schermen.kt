@@ -292,7 +292,8 @@ private fun Zoeken(stand: Agendastand) {
         }
         val lijst = uit ?: emptyList()
         val (straks, eerder) = lijst.partition { it.eind > klok }
-        LazyColumn(Modifier.widthIn(max = 700.dp).fillMaxSize().imePadding(), contentPadding = PaddingValues(top = 12.dp, bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        val rol = rememberLazyListState()
+        LazyColumn(Modifier.widthIn(max = 700.dp).fillMaxSize().imePadding().vervaag(rol), rol, contentPadding = PaddingValues(top = 12.dp, bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (fout != null) item { Tekst(fout!!, 15, p.gevaar, modifier = Modifier.padding(6.dp, 14.dp)) }
             else if (uit?.isEmpty() == true) item { Tekst("Niets gevonden voor “${q.trim()}”", 16, p.stil, modifier = Modifier.padding(6.dp, 14.dp)) }
             for ((kop, deel) in listOf("Komt nog" to straks, "Eerder" to eerder)) {
