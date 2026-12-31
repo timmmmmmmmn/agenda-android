@@ -89,6 +89,8 @@ uniform float straal;
 uniform float oplossen;
 
 half4 main(float2 p) {
+    // Het effect tekent ook buiten de lijst; zonder deze regel rekt de buitenste rij daar uit tot strepen.
+    if (p.x < 0.0 || p.y < 0.0 || p.x > maat.x || p.y > maat.y) return half4(0.0);
     float t = max(sterkte.x * clamp(1.0 - p.y / zone.x, 0.0, 1.0), sterkte.y * clamp(1.0 - (maat.y - p.y) / zone.y, 0.0, 1.0));
     if (t < 0.002) return inhoud.eval(p);
     float r = straal * t;
